@@ -21,7 +21,7 @@ extern USBD_HandleTypeDef hUsbDeviceFS;
 #define OUT_RING_SIZE 0x200u
 #define TX_CHUNK      320u     /* fits the longest reply line (HELP)         */
 #define TEL_BATCH     24u
-#define LINE_SIZE     192u     /* holds a full 16-slot SET SEQ (~130 chars)  */
+#define LINE_SIZE     192u     /* RX command line buffer                     */
 
 static volatile uint8_t  s_rx[RX_RING_SIZE];
 static volatile uint16_t s_rx_head;
@@ -101,9 +101,8 @@ static int parse_float(const char *s, float *out)
     return 1;
 }
 
-/* Strict unsigned decimal integer of n digits (used by the custom sequence
- * slot intervals): no sign, no fraction.  Very large values saturate so the
- * caller can clamp them to 3000 ms. */
+/* Strict unsigned decimal integer of n digits (used by KEY): no sign, no
+ * fraction.  Very large values saturate. */
 static int parse_uint_n(const char *s, size_t n, uint32_t *out)
 {
     uint32_t v = 0u;
@@ -137,7 +136,7 @@ static void reply_get(void)
     int ci   = (int)(EcgEngine_GetCouplingMs() + 0.5f);
     (void)snprintf(buf, sizeof(buf),
                    "OK run=%u amp=%d.%02d hum=%d.%02d hr=%d.%d rhythm=%s "
-                   "stream=%u amp_unit=Vpp bias=%d.%02d ci=%d seqlen=%u\r\n",
+                   "stream=%u amp_unit=Vpp bias=%d.%02d ci=%d\r\n",
                    (unsigned)EcgEngine_IsRunning(),
                    a100 / 100, a100 % 100,
                    u100 / 100, u100 % 100,
@@ -145,42 +144,7 @@ static void reply_get(void)
                    EcgEngine_RhythmKey(EcgEngine_GetRhythm()),
                    (unsigned)EcgEngine_IsStreaming(),
                    b100 / 100, b100 % 100,
-                   ci,
-                   (unsigned)EcgEngine_GetSeqLen());
-    out_str(buf);
-}
-
-static char tpl_letter(ecg_tpl_id_t t)
-{
-    switch (t) {
-    case ECG_TPL_PVC:  return 'V';
-    case ECG_TPL_LBBB: return 'L';
-    case ECG_TPL_RBBB: return 'R';
-    case ECG_TPL_NORMAL:
-    default:           return 'N';
-    }
-}
-
-static void reply_seq(void)
-{
-    char buf[160];
-    int pos = snprintf(buf, sizeof(buf), "OK seq=");
-    uint8_t n = EcgEngine_GetSeqLen();
-    for (uint8_t i = 0; i < n && pos > 0 && pos < (int)sizeof(buf); i++) {
-        ecg_tpl_id_t tpl = ECG_TPL_NORMAL;
-        float rr_ms = 0.0f;
-        EcgEngine_GetSeqSlot(i, &tpl, &rr_ms);
-        int ms = (int)(rr_ms + 0.5f);
-        pos += snprintf(&buf[pos], sizeof(buf) - (size_t)pos, "%s%c,%d",
-                        (i == 0u) ? "" : ",", tpl_letter(tpl), ms);
-    }
-    if (pos > 0 && pos < (int)sizeof(buf)) {
-        (void)snprintf(&buf[pos], sizeof(buf) - (size_t)pos, "\r\n");
-    } else {
-        buf[sizeof(buf) - 3u] = '\r';
-        buf[sizeof(buf) - 2u] = '\n';
-        buf[sizeof(buf) - 1u] = '\0';
-    }
+                   ci);
     out_str(buf);
 }
 
@@ -192,13 +156,12 @@ static void reply_ui(void)
 
     EcgUi_GetState(&st);
     (void)snprintf(buf, sizeof(buf),
-                   "OK ui page=%s sel=%u editing=%u run=%u clip=%u seqlen=%u\r\n",
+                   "OK ui page=%s sel=%u editing=%u run=%u clip=%u\r\n",
                    (st.page == ECG_UI_PAGE_HELP) ? "help" : "main",
                    (unsigned)st.sel,
                    (unsigned)st.editing,
                    (unsigned)EcgEngine_IsRunning(),
-                   (unsigned)EcgUi_IsClipping(),
-                   (unsigned)EcgEngine_GetSeqLen());
+                   (unsigned)EcgUi_IsClipping());
     out_str(buf);
 }
 
@@ -231,82 +194,19 @@ static void reply_info(void)
 {
     out_str("OK ECG-Gen 1.1 data=MIT-BIH fs=2000 telemetry=400 amp_unit=Vpp "
             "hum=50Hz rhythms=normal,bigeminy,trigeminy,couplet,vt,afib,"
-            "lbbb,rbbb,custom proto=2\r\n");
+            "lbbb,rbbb proto=2\r\n");
 }
 
 static void reply_help(void)
 {
-    out_str("OK commands: PING INFO GET LIST HELP SEQ | "
+    out_str("OK commands: PING INFO GET LIST HELP | "
             "SET AMP <0.1..3.3 Vpp> | SET BIAS <0..3.3 V> | "
             "SET HUM <0..3.3 Vpp> | SET HR <bpm> | "
             "SET CI <150..1500 ms> | SET RHYTHM <key> | "
-            "SET SEQ <T>,<ms>[,...] | SET RUN <0|1> | SET STREAM <0|1>\r\n");
+            "SET RUN <0|1> | SET STREAM <0|1>\r\n");
 }
 
 /* -------------------------------------------------------------- commands */
-static int tpl_from_char(char c, uint8_t *out)
-{
-    switch (c) {
-    case 'N': case 'n': *out = ECG_TPL_NORMAL; return 1;
-    case 'V': case 'v': *out = ECG_TPL_PVC;    return 1;
-    case 'L': case 'l': *out = ECG_TPL_LBBB;   return 1;
-    case 'R': case 'r': *out = ECG_TPL_RBBB;   return 1;
-    default: return 0;
-    }
-}
-
-/* SET SEQ <T>,<ms>[,<T>,<ms>...] - parse the whole argument first; the
- * engine is only touched when the complete list is valid. */
-static void handle_set_seq(char *arg)
-{
-    uint8_t tpls[ECG_SEQ_MAX];
-    float   rrs[ECG_SEQ_MAX];
-    uint8_t count = 0u;
-    char *p = arg;
-
-    while (*p == ' ' || *p == '\t') p++;
-    size_t len = strlen(p);
-    while (len > 0u && (p[len - 1u] == ' ' || p[len - 1u] == '\t')) {
-        p[--len] = '\0';
-    }
-
-    for (;;) {
-        uint8_t tpl;
-        uint32_t ms;
-
-        if (count >= (uint8_t)ECG_SEQ_MAX) { err("bad sequence"); return; }
-        if (!tpl_from_char(*p, &tpl)) { err("bad sequence"); return; }
-        p++;
-        if (*p != ',') { err("bad sequence"); return; }
-        p++;
-        {
-            const char *digits = p;
-            while (*p >= '0' && *p <= '9') p++;
-            if (p == digits) { err("bad sequence"); return; }
-            if (*p != '\0' && *p != ',') { err("bad sequence"); return; }
-            if (!parse_uint_n(digits, (size_t)(p - digits), &ms)) {
-                err("bad sequence");
-                return;
-            }
-        }
-        if ((float)ms < ECG_SEQ_MIN_MS) ms = (uint32_t)ECG_SEQ_MIN_MS;
-        if ((float)ms > ECG_SEQ_MAX_MS) ms = (uint32_t)ECG_SEQ_MAX_MS;
-
-        tpls[count] = tpl;
-        rrs[count] = (float)ms;
-        count++;
-        if (*p == '\0') break;
-        p++;                                /* skip the separating comma */
-        if (*p == '\0') { err("bad sequence"); return; }   /* trailing comma */
-    }
-
-    for (uint8_t i = 0; i < count; i++) {
-        EcgEngine_SetSeqSlot(i, (ecg_tpl_id_t)tpls[i], rrs[i]);
-    }
-    EcgEngine_SetSeqLen(count);
-    reply_seq();
-}
-
 static void handle_line(char *line)
 {
     char *save = line;
@@ -320,12 +220,9 @@ static void handle_line(char *line)
     } else if (ci_equal(cmd, "GET")) {
         reply_get();
     } else if (ci_equal(cmd, "LIST")) {
-        out_str("OK normal,bigeminy,trigeminy,couplet,vt,afib,lbbb,rbbb,"
-                "custom\r\n");
+        out_str("OK normal,bigeminy,trigeminy,couplet,vt,afib,lbbb,rbbb\r\n");
     } else if (ci_equal(cmd, "HELP")) {
         reply_help();
-    } else if (ci_equal(cmd, "SEQ")) {
-        reply_seq();
     } else if (ci_equal(cmd, "KEY")) {
         handle_key(save);               /* test hook */
     } else if (ci_equal(cmd, "UI")) {
@@ -333,11 +230,6 @@ static void handle_line(char *line)
     } else if (ci_equal(cmd, "SET")) {
         char *key = next_word(&save);
         if (key == NULL) { err("usage: SET <key> <value>"); return; }
-        if (ci_equal(key, "SEQ")) {
-            /* The value is a comma-separated list, not a single word. */
-            handle_set_seq(save);
-            return;
-        }
         char *val = next_word(&save);
         if (val == NULL) { err("usage: SET <key> <value>"); return; }
 

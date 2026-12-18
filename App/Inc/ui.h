@@ -14,13 +14,13 @@
  *     header    title, heartbeat dot (blinks at the effective HR while
  *               output is on), output ON/OFF, rail-clip marker
  *     waveform  static benchtop-style one-cycle schematic (one stretched beat
- *               or one fixed pattern/custom-sequence cycle, independent of
- *               HR; real templates and current amp/bias/hum/sequence
- *               settings; fixed 18-cycle HUM ripple; flat bias line when
- *               output is off); painted once, no periodic SPI traffic
+ *               or one fixed pattern cycle, independent of HR; real templates
+ *               and current amp/bias/hum settings; fixed 18-cycle HUM ripple;
+ *               flat bias line when output is off); painted once, no periodic
+ *               SPI traffic
  *     5 parameter rows (sel 0..4): RHYTHM, HR, AMP, BIAS, HUM
  *     4 / 8     previous / next row (auto-repeat: 400 ms, then every 100 ms)
- *     1..9      select one of the nine rhythms directly (rhythm row)
+ *     1..8      select one of the eight rhythms directly (rhythm row)
  *     minus     cycle rhythm backward / step HR -1 bpm / volts -0.05 V
  *     plus      cycle rhythm forward / step HR +1 bpm / volts +0.05 V
  *               (independent keys: board key 17 = '-' / left KEY18,

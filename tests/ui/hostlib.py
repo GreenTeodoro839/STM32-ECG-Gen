@@ -35,10 +35,8 @@ VCVARS = r"C:\Program Files\Microsoft Visual Studio\2022\Professional\VC\Auxilia
 
 RHYTHM_KEYS = [
     "normal", "bigeminy", "trigeminy", "couplet",
-    "vt", "afib", "lbbb", "rbbb", "custom",
+    "vt", "afib", "lbbb", "rbbb",
 ]
-TPL_IDS = {"N": 0, "V": 1, "L": 2, "R": 3}
-TPL_NAMES = ["normal", "pvc", "lbbb", "rbbb"]
 
 W = 240
 H = 240
@@ -119,11 +117,6 @@ class Host:
         L.shim_set_rhythm.argtypes = [ci]
         L.shim_set_running.argtypes = [u8]
         L.shim_set_streaming.argtypes = [u8]
-        L.shim_set_seq_slot.argtypes = [u8, ci, f]
-        L.shim_set_seq_len.argtypes = [u8]
-        L.shim_get_seq_len.restype = u8
-        L.shim_get_seq_slot.argtypes = [u8, ctypes.POINTER(ci), ctypes.POINTER(f)]
-        L.shim_get_seq_slot.restype = None
         for name in ("shim_get_amp", "shim_get_bias", "shim_get_hum",
                      "shim_get_hr", "shim_get_ci"):
             getattr(L, name).restype = f
@@ -192,23 +185,6 @@ class Host:
         if r < 0:
             raise ValueError(rhythm)
         L.shim_set_rhythm(r)
-
-    def set_seq(self, seq) -> None:
-        """seq: iterable of (letter in N/V/L/R, interval_ms)."""
-        L = self.lib
-        items = list(seq)
-        for i, (letter, ms) in enumerate(items):
-            L.shim_set_seq_slot(i, TPL_IDS[letter.upper()], float(ms))
-        L.shim_set_seq_len(len(items))
-
-    def get_seq(self):
-        out = []
-        for i in range(self.lib.shim_get_seq_len()):
-            t = ctypes.c_int(-1)
-            rr = ctypes.c_float(-1.0)
-            self.lib.shim_get_seq_slot(i, ctypes.byref(t), ctypes.byref(rr))
-            out.append((TPL_NAMES[t.value], rr.value))
-        return out
 
     def render(self, n: int, chunk: int = 0) -> np.ndarray:
         buf = np.zeros(int(n), dtype=np.uint16)

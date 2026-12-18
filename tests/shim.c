@@ -54,22 +54,6 @@ SHIM_EXPORT void shim_set_rhythm(int r) { EcgEngine_SetRhythm((ecg_rhythm_t)r); 
 SHIM_EXPORT void shim_set_running(uint8_t on) { EcgEngine_SetRunning(on); }
 SHIM_EXPORT void shim_set_streaming(uint8_t on) { EcgEngine_SetStreaming(on); }
 SHIM_EXPORT void shim_set_ci(float ms) { EcgEngine_SetCouplingMs(ms); }
-SHIM_EXPORT void shim_set_seq_len(uint8_t n) { EcgEngine_SetSeqLen(n); }
-SHIM_EXPORT void shim_set_seq_slot(uint8_t idx, int tpl, float rr_ms)
-{
-    EcgEngine_SetSeqSlot(idx, (ecg_tpl_id_t)tpl, rr_ms);
-}
-SHIM_EXPORT uint8_t shim_get_seq_len(void) { return EcgEngine_GetSeqLen(); }
-SHIM_EXPORT void shim_get_seq_slot(uint8_t idx, int *tpl, float *rr_ms)
-{
-    /* Mirrors the engine contract: an out-of-range index writes nothing. */
-    if (idx >= (uint8_t)ECG_SEQ_MAX) return;
-    ecg_tpl_id_t t = ECG_TPL_NORMAL;
-    float rr = -1.0f;
-    EcgEngine_GetSeqSlot(idx, &t, &rr);
-    if (tpl) *tpl = (int)t;
-    if (rr_ms) *rr_ms = rr;
-}
 SHIM_EXPORT float shim_get_amp(void) { return EcgEngine_GetAmplitude(); }
 SHIM_EXPORT float shim_get_bias(void) { return EcgEngine_GetBias(); }
 SHIM_EXPORT float shim_get_hum(void) { return EcgEngine_GetHum(); }

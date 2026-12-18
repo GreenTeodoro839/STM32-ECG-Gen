@@ -26,15 +26,6 @@
  * the normal R-R interval.  The interval after the PVC is the compensatory
  * pause, so the mean rate over a pattern still equals the HR setting.
  *
- * ECG_RHYTHM_CUSTOM is a user-defined repeating sequence of 1..ECG_SEQ_MAX
- * slots.  Each slot is a beat template plus the interval in milliseconds to
- * the next beat (clamped to 200..3000 ms).  It is played without jitter; HR
- * and coupling interval do not apply.  The amplitude range is the union of
- * the templates used by the sequence.  Editing the sequence while it is
- * playing restarts the pattern from slot 0; if the edit changes the union
- * range, no new voices start until the old ones have finished (the same
- * ring-out rule as a rhythm switch).
- *
  * Rhythm changes and scaling: every voice captures the template range
  * (mid/span) of the rhythm it was started under, so beats already sounding
  * are never rescaled.  A switch to a rhythm with a different range lets the
@@ -73,9 +64,6 @@ extern "C" {
 #define ECG_CI_MIN_MS        150.0f  /* coupling interval range (ms)      */
 #define ECG_CI_MAX_MS        1500.0f
 #define ECG_CI_DEFAULT_MS    400.0f
-#define ECG_SEQ_MAX          16      /* custom sequence: slots 1..16      */
-#define ECG_SEQ_MIN_MS       200.0f  /* custom slot interval range (ms)   */
-#define ECG_SEQ_MAX_MS       3000.0f
 
 typedef enum {
     ECG_RHYTHM_NORMAL = 0,
@@ -86,7 +74,6 @@ typedef enum {
     ECG_RHYTHM_AFIB,
     ECG_RHYTHM_LBBB,
     ECG_RHYTHM_RBBB,
-    ECG_RHYTHM_CUSTOM,
     ECG_RHYTHM_COUNT
 } ecg_rhythm_t;
 
@@ -112,21 +99,6 @@ void EcgEngine_SetStreaming(uint8_t on);
  * interval of the HR setting.  Default 400 ms.  Used by bigeminy,
  * trigeminy and couplet only. */
 void EcgEngine_SetCouplingMs(float ms);
-
-/* Custom sequence (ECG_RHYTHM_CUSTOM).  SetSeqLen clamps n to 1..ECG_SEQ_MAX.
- * SetSeqSlot stores slot idx (0..ECG_SEQ_MAX-1): template and interval to
- * the next beat, clamped to ECG_SEQ_MIN_MS..ECG_SEQ_MAX_MS.  Out-of-range
- * indices (and an invalid template id or NaN interval) are ignored.
- * GetSeqSlot writes through non-NULL pointers; out-of-range indices return
- * without touching them.  Default sequence at init: N 800, N 800, V 400,
- * N 1250 (length 4).  Setters may be called while playing; the engine takes
- * a consistent snapshot at the next buffer fill and restarts the pattern.
- * If the edited sequence has a different template range from the one still
- * sounding, the snapshot is applied once those voices have rung out. */
-void EcgEngine_SetSeqLen(uint8_t n);
-void EcgEngine_SetSeqSlot(uint8_t idx, ecg_tpl_id_t tpl, float rr_ms);
-uint8_t EcgEngine_GetSeqLen(void);
-void EcgEngine_GetSeqSlot(uint8_t idx, ecg_tpl_id_t *tpl, float *rr_ms);
 
 float EcgEngine_GetAmplitude(void);
 float EcgEngine_GetBias(void);

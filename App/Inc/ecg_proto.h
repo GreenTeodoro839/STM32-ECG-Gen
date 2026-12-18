@@ -7,7 +7,6 @@
  *   GET
  *   LIST
  *   HELP
- *   SEQ                       query the custom sequence: "OK seq=N,800,..."
  *   SET AMP <0.1..3.3>        ECG amplitude in Vpp (DAC full scale 3.3 V)
  *   SET BIAS <0..3.3>         DC bias in volts: centre of the p-p swing,
  *                             default 1.65; clamped, not rail-limited
@@ -18,11 +17,7 @@
  *                             engine also limits it to 80 % of the normal
  *                             R-R interval.  GET prints ci as integer ms.
  *   SET RHYTHM <key>          normal|bigeminy|trigeminy|couplet|vt|afib|
- *                             lbbb|rbbb|custom
- *   SET SEQ <T>,<ms>[,<T>,<ms>...]
- *                             define the custom sequence without switching
- *                             rhythm: T is N|V|L|R (case-insensitive), ms is
- *                             clamped to 200..3000, 1..16 pairs
+ *                             lbbb|rbbb
  *   SET RUN <0|1>             output on/off (off fades ECG and hum to the
  *                             bias level)
  *   SET STREAM <0|1>          waveform telemetry on/off
@@ -37,27 +32,23 @@
  *                             hardware press/release events).
  *   UI                        query the UI state:
  *                             "OK ui page=<main|help> sel=<0..4> editing=<0|1>
- *                              run=<0|1> clip=<0|1> seqlen=<n>"
+ *                              run=<0|1> clip=<0|1>"
  *                             page    main page or help page
  *                             sel     selected parameter row on the main page
  *                                     (0 RHYTHM, 1 HR, 2 AMP, 3 BIAS, 4 HUM)
  *                             editing 1 while a numeric draft is being entered
  *                             run     output state (EcgEngine_IsRunning)
  *                             clip    1 when |bias-1.65| + amp/2 + hum/2 > 1.65
- *                             seqlen  custom sequence length 1..16
  *
  * Replies:
  *   SET AMP/BIAS/HUM/HR/CI/RHYTHM/RUN/STREAM -> GET-style status line:
  *     OK run=<0|1> amp=<x.xx> hum=<x.xx> hr=<x.x> rhythm=<key> stream=<0|1>
- *        amp_unit=Vpp bias=<x.xx> ci=<integer ms> seqlen=<n>
- *   SET SEQ / SEQ -> OK seq=<T>,<ms>[,<T>,<ms>...]  (canonical upper-case T,
- *     integer ms actually stored, e.g. OK seq=N,800,V,400,N,1200)
- *   ERR bad sequence          malformed SET SEQ (state unchanged)
+ *        amp_unit=Vpp bias=<x.xx> ci=<integer ms>
  *   ERR bad number / ERR unknown ...   as before (non-numeric numeric-setting
  *     values are always "ERR bad number"; numeric values are clamped)
  *   INFO -> OK ECG-Gen 1.1 data=MIT-BIH fs=2000 telemetry=400 amp_unit=Vpp
- *           hum=50Hz rhythms=normal,...,rbbb,custom proto=2
- *   LIST -> OK normal,bigeminy,trigeminy,couplet,vt,afib,lbbb,rbbb,custom
+ *           hum=50Hz rhythms=normal,...,rbbb proto=2
+ *   LIST -> OK normal,bigeminy,trigeminy,couplet,vt,afib,lbbb,rbbb
  *
  * Telemetry batches are sent as "W,<v0>,<v1>,...\r\n" at ~400 values/s
  * (unchanged).  RX lines up to 191 characters are accepted.

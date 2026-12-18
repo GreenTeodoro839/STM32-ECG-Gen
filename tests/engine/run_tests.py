@@ -30,7 +30,6 @@ ALPHA = 0.002                 # amp/bias/hum one-pole coefficient in engine
 
 BUILTIN = ["normal", "bigeminy", "trigeminy", "couplet",
            "vt", "afib", "lbbb", "rbbb"]
-ALL_RHYTHMS = BUILTIN + ["custom"]
 
 # rhythm -> (repeating template order in short dsp names, pattern length,
 #            matched-filter templates needed)
@@ -44,10 +43,6 @@ PATTERN = {
     "lbbb":      (["lbbb"], 1, ["tpl_lbbb"]),
     "rbbb":      (["rbbb"], 1, ["tpl_rbbb"]),
 }
-
-TPL_SHORT_FROM_LETTER = {"N": "normal", "V": "pvc", "L": "lbbb", "R": "rbbb"}
-LETTER_FROM_TPL_SHORT = {v: k for k, v in TPL_SHORT_FROM_LETTER.items()}
-
 
 def expected_types(cycle, count):
     if count <= 0:
@@ -241,19 +236,19 @@ def check_switch_continuity(host):
     baseline_summary = {}
     for hr in hours:
         natural = {}
-        for rhythm in ALL_RHYTHMS:
+        for rhythm in BUILTIN:
             host.configure(rhythm=rhythm, hr=hr, amp=3.0, hum=0.0, ci=400.0)
             pure = host.render(n_samples)
             natural[rhythm] = int(np.abs(np.diff(pure.astype(np.int16))).max())
         baseline_summary[hr] = natural
-        for a in ALL_RHYTHMS:
-            for b in ALL_RHYTHMS:
+        for a in BUILTIN:
+            for b in BUILTIN:
                 limit = max(natural[a], natural[b])
                 for _ in range(n_instants):
                     t = rng.randrange(1, n_samples)      # switch boundary sample
                     host.configure(rhythm=a, hr=hr, amp=3.0, hum=0.0, ci=400.0)
                     first = host.render(t)
-                    host.lib.shim_set_rhythm(ALL_RHYTHMS.index(b))
+                    host.lib.shim_set_rhythm(BUILTIN.index(b))
                     second = host.render(n_samples - t)
                     step = abs(int(second[0]) - int(first[-1]))
                     ratio = step / float(limit)
@@ -274,7 +269,7 @@ def check_switch_continuity(host):
     pure_vt = host.render(20000)
     host.configure(rhythm="vt", hr=75.0, amp=3.0, hum=0.0, ci=400.0)
     before = host.render(1000)
-    host.lib.shim_set_rhythm(ALL_RHYTHMS.index("normal"))
+    host.lib.shim_set_rhythm(BUILTIN.index("normal"))
     after = host.render(19000)
     # The voice started at sample 0 keeps sounding (sample 1600 is its
     # last); the new rhythm's first voice starts once it has ended.
@@ -291,7 +286,7 @@ def check_switch_continuity(host):
     if first_normal != 601 or not new_types or new_types[0] != "normal":
         failures.append(f"vt->normal new rhythm first beat at {first_normal} (want 601 = sample 1601 overall)")
     ok = not failures and total_clip == 0
-    msg = (f"{trials} renders ({len(ALL_RHYTHMS)}x{len(ALL_RHYTHMS)} ordered pairs x {n_instants} random instants in 10 s, "
+    msg = (f"{trials} renders ({len(BUILTIN)}x{len(BUILTIN)} ordered pairs x {n_instants} random instants in 10 s, "
            f"HR {hours}): max step at switch / largest no-switch step = {worst_ratio:.4f} "
            f"(worst {worst_info[0]}->{worst_info[1]} HR{worst_info[2]:g} t={worst_info[3]}: {worst_info[4]} vs {worst_info[5]} codes); "
            f"clipped samples after switching at HR<=100: {total_clip}; vt->normal tail deviation {tail_diff} codes, "
@@ -302,172 +297,7 @@ def check_switch_continuity(host):
 
 
 # ===========================================================================
-# 5. Custom sequence rhythm
-# ===========================================================================
-def check_custom_sequence(host):
-    failures = []
-    notes = []
-
-    # -- defaults at init ---------------------------------------------------
-    host.init()
-    defaults = host.get_seq()
-    want_defaults = [("normal", 800.0), ("normal", 800.0), ("pvc", 400.0), ("normal", 1250.0)]
-    if defaults != want_defaults:
-        failures.append(f"default sequence {defaults} != {want_defaults}")
-
-    # -- API clamping / invalid indices --------------------------------------
-    host.init()
-    L = host.lib
-    L.shim_set_seq_slot(0, 0, 100.0)          # below 200 -> 200
-    L.shim_set_seq_slot(1, 1, 5000.0)         # above 3000 -> 3000
-    L.shim_set_seq_slot(2, 2, -20.0)          # below 200 -> 200
-    L.shim_set_seq_slot(3, 3, 1234.5)         # fractional float kept
-    got = host.get_seq()
-    want = [("normal", 200.0), ("pvc", 3000.0), ("lbbb", 200.0), ("rbbb", 1234.5)]
-    if got != want:
-        failures.append(f"slot clamping {got} != {want}")
-    snap = host.get_seq()
-    for idx, tpl, ms in [(16, 1, 500.0), (255, 2, 600.0), (0, 99, 500.0),
-                         (0, -1, 500.0), (0, 1, float("nan"))]:
-        L.shim_set_seq_slot(idx, tpl, ms)
-        if host.get_seq() != snap:
-            failures.append(f"SetSeqSlot({idx},{tpl},{ms}) changed state")
-    t_sent = ctypes.c_int(77)
-    r_sent = ctypes.c_float(123.0)
-    for bad_idx in (16, 255):
-        L.shim_get_seq_slot(bad_idx, ctypes.byref(t_sent), ctypes.byref(r_sent))
-        if t_sent.value != 77 or r_sent.value != 123.0:
-            failures.append(f"GetSeqSlot({bad_idx}) touched outputs")
-    L.shim_get_seq_slot(0, None, None)        # NULL outputs are ignored
-    L.shim_set_seq_slot(4, 0, float("inf"))   # +Inf clamps to max
-    L.shim_set_seq_slot(5, 1, float("-inf"))  # -Inf clamps to min
-
-    def raw_slot(idx):
-        t = ctypes.c_int(-1)
-        rr = ctypes.c_float(-1.0)
-        L.shim_get_seq_slot(idx, ctypes.byref(t), ctypes.byref(rr))
-        return int(t.value), float(rr.value)
-
-    if raw_slot(4) != (0, 3000.0) or raw_slot(5) != (1, 200.0):
-        failures.append(f"infinite interval did not clamp: slot4 {raw_slot(4)}, slot5 {raw_slot(5)}")
-    L.shim_set_seq_len(0)
-    n0 = int(L.shim_get_seq_len())
-    L.shim_set_seq_len(17)
-    n17 = int(L.shim_get_seq_len())
-    L.shim_set_seq_len(16)
-    n16 = int(L.shim_get_seq_len())
-    if (n0, n17, n16) != (1, 16, 16):
-        failures.append(f"SetSeqLen clamp 0->{n0}, 17->{n17}, 16->{n16}")
-    notes.append(f"slot clamp->{want[0][1]:g}/{want[1][1]:g} ms, len clamp 0->{n0}/17->{n17}")
-
-    # -- programmed sequences: timing and template order ---------------------
-    sequences = [
-        [("N", 800), ("N", 800), ("V", 400), ("N", 1250)],   # default
-        [("N", 800), ("V", 400)],
-        [("V", 300), ("N", 900), ("L", 500), ("R", 1100)],
-        [("N", 200), ("V", 200), ("L", 200), ("R", 200)],    # 200 ms floor, all templates
-        [("V", 300), ("V", 300), ("V", 300), ("N", 1000)],
-        [("R", 250), ("R", 250), ("L", 250), ("L", 250)],
-        [("L", 400), ("V", 400), ("R", 400), ("N", 400)],
-        [("N", 2000), ("V", 1500), ("L", 900), ("R", 700)],
-        [("R", 200), ("N", 200), ("L", 200), ("V", 200), ("N", 600)],
-        [("N", 500)],                                         # length 1
-    ]
-    worst_err = 0.0
-    min_rho = 1.0
-    n_iv = 0
-    for seq in sequences:
-        host.prepare_seq(seq)
-        total_ms = sum(ms for _, ms in seq)
-        n = int(total_ms * 2.0 * 2.0) + 4000       # two cycles + margin
-        codes = host.render(n)
-        starts, types, rhos = dsp.detect_beats(codes)
-        cycle = [TPL_SHORT_FROM_LETTER[k] for k, _ in seq]
-        want_types = expected_types(cycle, len(types))
-        if types != want_types or len(starts) < 2 * len(seq):
-            failures.append(f"seq {seq}: types {types[:12]} want {want_types[:12]} n={len(starts)}")
-            continue
-        min_rho = min(min_rho, float(rhos.min()))
-        for k in range(len(starts) - 1):
-            err = abs((starts[k + 1] - starts[k]) / 2.0 - seq[k % len(seq)][1])
-            worst_err = max(worst_err, err)
-            n_iv += 1
-            if err > 1.0:
-                failures.append(f"seq {seq}: interval from beat {k} {seq[k % len(seq)]} measured "
-                                f"{(starts[k + 1] - starts[k]) / 2.0:.1f} ms")
-                break
-        # Note: very short custom intervals deliberately overlap templates and
-        # may clip at 3.0 Vpp, exactly like the pre-existing >100 bpm overlap.
-        # Timing is still measured; clipping is not a failure for custom.
-
-    # -- every length 1..16 --------------------------------------------------
-    letters = "NVLR"
-    len_worst = 0.0
-    for length in range(1, 17):
-        seq = [(letters[(i * 3 + i // 4) % 4], 230 + (i * 149) % 850) for i in range(length)]
-        host.prepare_seq(seq)
-        total_ms = sum(ms for _, ms in seq)
-        n = int(total_ms * 2.0 * 2.0) + 4000
-        starts, types, rhos = dsp.detect_beats(host.render(n))
-        cycle = [TPL_SHORT_FROM_LETTER[k] for k, _ in seq]
-        if types != expected_types(cycle, len(types)) or len(starts) < 2 * length + 1:
-            failures.append(f"length {length}: detected {len(types)} beats {types[:8]}...")
-            continue
-        for k in range(len(starts) - 1):
-            err = abs((starts[k + 1] - starts[k]) / 2.0 - seq[k % length][1])
-            len_worst = max(len_worst, err)
-            if err > 1.0:
-                failures.append(f"length {length}: interval error {err:.2f} ms at beat {k}")
-                break
-        min_rho = min(min_rho, float(rhos.min()))
-    notes.append(f"{len(sequences)} sequences/{n_iv} intervals worst error {worst_err:.2f} ms; "
-                 f"lengths 1..16 worst error {len_worst:.2f} ms; min matched-filter rho {min_rho:.3f}")
-
-    # -- changing the sequence while playing restarts cleanly ----------------
-    host.prepare_seq([("N", 800), ("N", 800), ("V", 400), ("N", 1250)])
-    pre = host.render(3000)
-    T = 3000
-    host.set_seq([("V", 600), ("N", 900)])
-    post = host.render(20000)
-    edited = np.concatenate([pre, post])
-    starts, types, rhos = dsp.detect_beats(edited, ["tpl_normal", "tpl_pvc"])
-    after_ev = [(int(s), t) for s, t in zip(starts, types) if s >= T]
-    exp_cycle = ["pvc", "normal"]
-    looks_ok = len(after_ev) >= 5 and [t for _, t in after_ev] == expected_types(exp_cycle, len(after_ev))
-    edit_err = 0.0
-    if looks_ok and after_ev[0][0] == T:
-        new_ms = [600, 900]
-        for k in range(len(after_ev) - 1):
-            edit_err = max(edit_err, abs((after_ev[k + 1][0] - after_ev[k][0]) / 2.0 - new_ms[k % 2]))
-        if edit_err > 1.0:
-            looks_ok = False
-    else:
-        looks_ok = False
-    edit_clip = clipped(edited)
-    if not looks_ok:
-        failures.append(f"live edit: events after switch {after_ev[:8]} (first should be pvc at {T}), edit error {edit_err:.2f}")
-    if edit_clip:
-        failures.append(f"live edit: {edit_clip} clipped samples")
-    notes.append(f"live edit at sample {T}: restarted pvc at {after_ev[0][0] if after_ev else None}, "
-                 f"max interval error {edit_err:.2f} ms, clipped {edit_clip}")
-
-    # -- custom amplitude range is the union of sequence templates -----------
-    host.prepare_seq([("L", 700), ("R", 900)])
-    volts = dsp.code_to_volts(host.render(24000)[4000:])
-    pp = float(volts.max() - volts.min())
-    centre = float((volts.max() + volts.min()) / 2.0)
-    if abs(pp - 3.0) > 0.02 or abs(centre - 1.65) > 0.02:
-        failures.append(f"custom union range: p-p {pp:.4f} V centre {centre:.4f} V")
-    notes.append(f"union-range seq L/R at 3.0 Vpp: p-p {pp:.4f} V, centre {centre:.4f} V")
-
-    msg = "; ".join(notes)
-    if failures:
-        msg += "; failures: " + " | ".join(failures[:8])
-    return not failures, msg
-
-
-# ===========================================================================
-# 6. Parameter ramps and RUN fade/restart
+# 5. Parameter ramps and RUN fade/restart
 # ===========================================================================
 def ramp_direction(host, setter_name, kind, start, end, t_list, base_kw, factor):
     """Change one parameter mid-stream at several instants; compare with baselines."""
@@ -556,7 +386,7 @@ def check_ramps_run(host):
 
 
 # ===========================================================================
-# 7. Hum generator while running, and RUN 0 silences hum as well as ECG
+# 5. Hum generator while running, and RUN 0 silences hum as well as ECG
 # ===========================================================================
 def check_hum(host):
     failures = []
@@ -608,20 +438,20 @@ def check_hum(host):
 
 
 # ===========================================================================
-# 8. Protocol parser
+# 5. Protocol parser
 # ===========================================================================
 def status_reply(run="1", amp="3.00", hum="0.00", hr="75.0", rhythm="normal",
-                 stream="1", bias="1.65", ci="400", seqlen="4"):
+                 stream="1", bias="1.65", ci="400"):
     return (f"OK run={run} amp={amp} hum={hum} hr={hr} rhythm={rhythm} stream={stream} "
-            f"amp_unit=Vpp bias={bias} ci={ci} seqlen={seqlen}")
+            f"amp_unit=Vpp bias={bias} ci={ci}")
 
 
 INFO_REPLY = ("OK ECG-Gen 1.1 data=MIT-BIH fs=2000 telemetry=400 amp_unit=Vpp hum=50Hz "
-              "rhythms=normal,bigeminy,trigeminy,couplet,vt,afib,lbbb,rbbb,custom proto=2")
-LIST_REPLY = "OK normal,bigeminy,trigeminy,couplet,vt,afib,lbbb,rbbb,custom"
-HELP_REPLY = ("OK commands: PING INFO GET LIST HELP SEQ | SET AMP <0.1..3.3 Vpp> | "
+              "rhythms=normal,bigeminy,trigeminy,couplet,vt,afib,lbbb,rbbb proto=2")
+LIST_REPLY = "OK normal,bigeminy,trigeminy,couplet,vt,afib,lbbb,rbbb"
+HELP_REPLY = ("OK commands: PING INFO GET LIST HELP | SET AMP <0.1..3.3 Vpp> | "
               "SET BIAS <0..3.3 V> | SET HUM <0..3.3 Vpp> | SET HR <bpm> | "
-              "SET CI <150..1500 ms> | SET RHYTHM <key> | SET SEQ <T>,<ms>[,...] | "
+              "SET CI <150..1500 ms> | SET RHYTHM <key> | "
               "SET RUN <0|1> | SET STREAM <0|1>")
 
 
@@ -669,7 +499,7 @@ def check_protocol(host):
     eq(cmd("HELP"), HELP_REPLY, "HELP")
     ok(cmd("GET").startswith("OK run=1 amp=3.00 hum=0.00 hr=75.0 rhythm=normal stream=1 amp_unit=Vpp"),
        "GET must keep the old token order/prefix")
-    ok("bias=" in cmd("GET") and "ci=" in cmd("GET") and "seqlen=" in cmd("GET"), "GET new keys present")
+    ok("bias=" in cmd("GET") and "ci=" in cmd("GET"), "GET bias/ci keys present")
 
     eq(cmd("SET AMP 1.5"), status_reply(amp="1.50"), "SET AMP 1.5")
     eq(cmd("SET AMP 0.05"), status_reply(amp="0.10"), "SET AMP low clamp")
@@ -688,10 +518,9 @@ def check_protocol(host):
     eq(cmd("NOPE"), "ERR unknown command", "unknown command")
     eq(cmd("SET FOO 1"), "ERR unknown setting", "unknown setting")
     eq(cmd("SET AMP"), "ERR usage: SET <key> <value>", "SET missing value")
-    eq(cmd("SET RHYTHM custom"), status_reply(amp="0.10", hum="0.25", hr="90.0", rhythm="custom"), "SET RHYTHM custom")
-    eq(cmd("GET"), status_reply(amp="0.10", hum="0.25", hr="90.0", rhythm="custom"), "GET custom")
-    ok(int(host.lib.shim_rhythm_from_key(b"custom")) == 8, "custom rhythm id 8")
-    eq(host.lib.shim_rhythm_key(8).decode(), "custom", "RhythmKey custom")
+    ok(int(host.lib.shim_rhythm_from_key(b"rbbb")) == 7, "rbbb rhythm id 7")
+    eq(host.lib.shim_rhythm_key(7).decode(), "rbbb", "RhythmKey rbbb")
+    eq(host.lib.shim_rhythm_key(8).decode(), "normal", "RhythmKey out of range fallback")
     ok(int(host.lib.shim_rhythm_from_key(b"bogus")) == -1, "unknown rhythm key -1")
 
     # ---- SET BIAS -----------------------------------------------------------
@@ -764,50 +593,6 @@ def check_protocol(host):
     eq(cmd("set ci 320"), status_reply(ci="320"), "set ci lowercase")
     eq(cmd("SET CI 1500"), status_reply(ci="1500"), "SET CI 1500 upper boundary")
 
-    # ---- SET SEQ / SEQ ------------------------------------------------------
-    fresh()
-    eq(cmd("SEQ"), "OK seq=N,800,N,800,V,400,N,1250", "SEQ default")
-    eq(cmd("GET"), status_reply(seqlen="4"), "GET default seqlen")
-    eq(cmd("SET SEQ N,800,V,400,N,1200"), "OK seq=N,800,V,400,N,1200", "SET SEQ 3 slots")
-    eq(cmd("GET"), status_reply(seqlen="3"), "GET after SET SEQ (rhythm unchanged)")
-    eq(host.lib.shim_get_rhythm(), 0, "SET SEQ did not switch rhythm")
-    eq(host.get_seq(), [("normal", 800.0), ("pvc", 400.0), ("normal", 1200.0)], "engine sequence after SET SEQ")
-    eq(cmd("SEQ"), "OK seq=N,800,V,400,N,1200", "SEQ query after SET SEQ")
-    eq(cmd("SET SEQ n,150,v,5000,L,0500,r,999"), "OK seq=N,200,V,3000,L,500,R,999", "SET SEQ case/clamp")
-    eq(host.get_seq(), [("normal", 200.0), ("pvc", 3000.0), ("lbbb", 500.0), ("rbbb", 999.0)],
-       "engine sequence after clamping")
-    eq(cmd("SET SEQ R,2000"), "OK seq=R,2000", "SET SEQ single R")
-    eq(cmd("GET"), status_reply(seqlen="1"), "GET seqlen 1")
-    eq(cmd("SEQ"), "OK seq=R,2000", "SEQ after single")
-    eq(cmd("SET SEQ n,99999999999999999999"), "OK seq=N,3000", "SET SEQ huge ms saturates/clamps")
-    eq(cmd("SET SEQ v,0000000000000000000000000000000000000000003000"), "OK seq=V,3000",
-       "SET SEQ many leading zeros")
-    # known-good state for malformed tests
-    eq(cmd("SET SEQ L,700,R,900,V,400,N,1250"), "OK seq=L,700,R,900,V,400,N,1250", "SET SEQ baseline")
-    good_seq = cmd("SEQ")
-    good_slots = host.get_seq()
-    bad_seqs = [
-        "SET SEQ", "SET SEQ ", "SET SEQ N,800,V", "SET SEQ N,,V,400",
-        "SET SEQ N,800,", "SET SEQ ,800", "SET SEQ X,800", "SET SEQ N,800;V,400",
-        "SET SEQ N,800 V,400", "SET SEQ N,800.5", "SET SEQ N,-5", "SET SEQ N,+800",
-        "SET SEQ N,800,V,400,", "SET SEQ NN,800", "SET SEQ N,800,V,400 junk",
-        "SET SEQ " + ",".join(["N,800"] * 17),
-        "SET SEQ " + ",".join(["V,250"] * 17),
-    ]
-    for bad in bad_seqs:
-        eq(cmd(bad), "ERR bad sequence", f"malformed {bad[:40]!r}")
-        eq(cmd("SEQ"), good_seq, f"SEQ unchanged after {bad[:30]!r}")
-        eq(host.get_seq(), good_slots, f"engine slots unchanged after {bad[:30]!r}")
-    # full 16-slot line (the RX line buffer must hold it)
-    slots16 = [("N", 200), ("V", 300), ("L", 400), ("R", 500)] * 4
-    line16 = "SET SEQ " + ",".join(f"{k},{m}" for k, m in slots16)
-    reply16 = "OK seq=" + ",".join(f"{k},{m}" for k, m in slots16)
-    ok(len(line16) > 96, f"16-slot line is {len(line16)} chars (> old 96-byte buffer)")
-    eq(cmd(line16), reply16, "SET SEQ 16 slots")
-    eq(cmd("GET"), status_reply(seqlen="16"), "GET seqlen 16")
-    eq(cmd("SEQ"), reply16, "SEQ 16 slots")
-    eq(len(host.get_seq()), 16, "engine len 16")
-    eq(host.get_seq()[15], ("rbbb", 500.0), "engine slot 15")
     host.capture_reset()
     host.lib.shim_proto_pump()
     ok(len(host.capture()) == 0, "no stray output when the reply queue is empty")
@@ -815,10 +600,8 @@ def check_protocol(host):
     # ---- over-long, garbage and overflow input -------------------------------
     fresh()
     before_get = cmd("GET")
-    before_seq = cmd("SEQ")
     before_state = (host.lib.shim_get_amp(), host.lib.shim_get_hum(), host.lib.shim_get_hr(),
-                    host.lib.shim_get_ci(), host.lib.shim_get_bias(), host.lib.shim_get_rhythm(),
-                    host.get_seq())
+                    host.lib.shim_get_ci(), host.lib.shim_get_bias(), host.lib.shim_get_rhythm())
     r = raw(b"SET AMP 1.0 " + b"A" * 300 + b"\r\n")
     eq(r, "ERR line too long\r\n", "over-long line reply")
     eq(cmd("GET"), before_get, "over-long line leaves state unchanged")
@@ -832,10 +615,8 @@ def check_protocol(host):
     eq(raw(b"\x01" * 600), "ERR line too long\r\n", "RX ring overflow / no newline")
     eq(raw(b"\r\n"), "", "newline clears dropped-line state")
     eq(cmd("GET"), before_get, "RX overflow leaves state unchanged")
-    eq(cmd("SEQ"), before_seq, "sequence unchanged by garbage")
     after_state = (host.lib.shim_get_amp(), host.lib.shim_get_hum(), host.lib.shim_get_hr(),
-                   host.lib.shim_get_ci(), host.lib.shim_get_bias(), host.lib.shim_get_rhythm(),
-                   host.get_seq())
+                   host.lib.shim_get_ci(), host.lib.shim_get_bias(), host.lib.shim_get_rhythm())
     eq(after_state, before_state, "engine state identical after garbage")
     # still alive and parsing a normal command afterwards
     eq(cmd("SET AMP 2.0"), status_reply(amp="2.00"), "valid command after garbage")
@@ -860,14 +641,14 @@ def check_protocol(host):
     ok(fmt_ok and len(vals) == 25 and all(0 <= x <= 4095 for x in vals),
        f"telemetry format/count: {len(vals)} decimal samples in {len(w_lines)} line(s)")
 
-    msg = f"{n_ok[0]} protocol assertions passed: PING/INFO/GET/LIST/HELP, old SETs, SET BIAS accept/clamp/reject, SET CI, SET SEQ/SEQ (incl. 16 slots, {len(line16)}-char line), malformed/over-long/garbage isolation, telemetry W format"
+    msg = f"{n_ok[0]} protocol assertions passed: PING/INFO/GET/LIST/HELP, old SETs, SET BIAS accept/clamp/reject, SET CI, malformed/over-long/garbage isolation, telemetry W format"
     if failures:
         msg += f"; {len(failures)} failures: " + " | ".join(failures[:10])
     return not failures, msg
 
 
 # ===========================================================================
-# 9. Adjustable bias: RUN 0 settles at bias * 4095 / 3.3
+# 5. Adjustable bias: RUN 0 settles at bias * 4095 / 3.3
 # ===========================================================================
 def check_bias_paused(host):
     failures = []
@@ -896,7 +677,7 @@ def check_bias_paused(host):
 
 
 # ===========================================================================
-# 10. Adjustable bias: waveform peak-to-peak centre equals bias
+# 5. Adjustable bias: waveform peak-to-peak centre equals bias
 # ===========================================================================
 def check_bias_centre(host):
     failures = []
@@ -923,7 +704,7 @@ def check_bias_centre(host):
 
 
 # ===========================================================================
-# 11. Adjustable bias: mid-stream BIAS change is smoothed
+# 5. Adjustable bias: mid-stream BIAS change is smoothed
 # ===========================================================================
 def check_bias_ramp(host):
     failures = []
@@ -944,90 +725,7 @@ def check_bias_ramp(host):
 
 
 # ===========================================================================
-# 12. Custom sequence range-changing edits ring out like rhythm switches
-# ===========================================================================
-def check_custom_range_edit(host):
-    failures = []
-    seq_n = [("N", 800), ("N", 1000), ("N", 850), ("N", 1200)]   # N only
-    seq_npvc = [("N", 800), ("N", 800), ("V", 400), ("N", 1250)]  # N + PVC
-    natural = {}
-    for name, seq in [("n_only", seq_n), ("n_pvc", seq_npvc)]:
-        host.prepare_seq(seq, amp=3.0, hum=0.0, bias=1.65)
-        pure = host.render(20000)
-        natural[name] = int(np.abs(np.diff(pure.astype(np.int16))).max())
-        if clipped(pure):
-            failures.append(f"{name} sequence alone clips {clipped(pure)} samples at 3.0 Vpp")
-    limit = max(natural.values())
-    rng = random.Random(20261219)
-    trials = 0
-    total_clip = 0
-    worst = {}
-    for forward in (True, False):
-        a, b = (seq_n, seq_npvc) if forward else (seq_npvc, seq_n)
-        key = "N-only->N+PVC" if forward else "N+PVC->N-only"
-        worst[key] = (0, None)
-        for _ in range(200):
-            t = rng.randrange(1, 20000)
-            host.prepare_seq(a, amp=3.0, hum=0.0, bias=1.65)
-            first = host.render(t)
-            host.set_seq(b)
-            second = host.render(20000 - t)
-            step = abs(int(second[0]) - int(first[-1]))
-            trials += 1
-            if step > worst[key][0]:
-                worst[key] = (step, t)
-            if step > limit:
-                failures.append(f"{key} t={t}: edit-step {step} > largest no-edit step {limit}")
-            c = clipped(first) + clipped(second)
-            total_clip += c
-            if c:
-                failures.append(f"{key} t={t}: {c} clipped samples")
-    # Deterministic restart check: edit at sample 1000 while a voice sounds.
-    # The old voice(s) ring out; the first new beat is slot 0 of the edited
-    # sequence and the following intervals are the edited ones.
-    T = 1000
-    host.prepare_seq(seq_n, amp=3.0, hum=0.0, bias=1.65)
-    pre = host.render(T)
-    host.set_seq(seq_npvc)
-    post = host.render(8000)
-    out = np.concatenate([pre, post])
-    starts, types, rhos = dsp.detect_beats(out, ["tpl_normal", "tpl_pvc"])
-    after = [(int(s), ty) for s, ty in zip(starts, types) if s > T]
-    # Old N-only voice started at 100 lasts through 1700; new pattern at 1701.
-    want_after = [(1701, "normal"), (3301, "normal"), (4901, "pvc"), (5701, "normal")]
-    if after[:4] != want_after:
-        failures.append(f"restart N-only->N+PVC: beats after edit {after[:4]} != {want_after}")
-    # Reverse direction: old N+PVC voice started at 0 lasts through 1600;
-    # new N-only pattern restarts at 1601 with intervals 800,1000,850 ms.
-    host.prepare_seq(seq_npvc, amp=3.0, hum=0.0, bias=1.65)
-    pre = host.render(T)
-    host.set_seq(seq_n)
-    post = host.render(8000)
-    out2 = np.concatenate([pre, post])
-    starts2, types2, _ = dsp.detect_beats(out2, ["tpl_normal", "tpl_pvc"])
-    all2 = [(int(s), ty) for s, ty in zip(starts2, types2)]
-    want_all = [(0, "normal"), (1601, "normal"), (3201, "normal"), (5201, "normal"), (6901, "normal")]
-    if all2[:5] != want_all:
-        failures.append(f"restart N+PVC->N-only: beats {all2[:5]} != {want_all}")
-    det_clip = clipped(np.concatenate([pre, post]))
-    if det_clip:
-        failures.append(f"deterministic edit clipped {det_clip} samples")
-    ok = not failures and total_clip == 0
-    msg = (f"{trials} edits at random instants (3.0 Vpp, 10 s renders, slot intervals >=400 ms; "
-           f"N-only [800,1000,850,1200], N+PVC [800,800,400,1250]): no-edit max step "
-           f"N-only {natural['n_only']} / N+PVC {natural['n_pvc']} codes; worst edit-instant step "
-           f"N-only->N+PVC {worst['N-only->N+PVC'][0]} codes at t={worst['N-only->N+PVC'][1]}, "
-           f"N+PVC->N-only {worst['N+PVC->N-only'][0]} codes at t={worst['N+PVC->N-only'][1]} "
-           f"(limit {limit}); clipped samples {total_clip}; edit at t={T}: N-only->N+PVC restarts "
-           f"slot 0 N at 1701 then N@3301, PVC@4901, N@5701 (800/800/400 ms); "
-           f"N+PVC->N-only restarts at 1601 then 3201, 5201, 6901 (800/1000/850 ms)")
-    if failures:
-        msg += "; failures: " + " | ".join(failures[:8])
-    return ok, msg
-
-
-# ===========================================================================
-# 13. LCD display tap: 400 Sa/s, fed even with streaming (SET STREAM 0) off
+# 5. LCD display tap: 400 Sa/s, fed even with streaming (SET STREAM 0) off
 # ===========================================================================
 def check_display_tap(host):
     failures = []
@@ -1123,15 +821,13 @@ CHECKS = [
     ("2 PVC timing", check_pvc_timing),
     ("3 clipping", check_clipping),
     ("4 switch continuity", check_switch_continuity),
-    ("5 custom sequence", check_custom_sequence),
-    ("6 parameter ramps/RUN", check_ramps_run),
-    ("7 hum", check_hum),
-    ("8 protocol parser", check_protocol),
-    ("9 bias paused level", check_bias_paused),
-    ("10 bias swing centre", check_bias_centre),
-    ("11 bias ramp", check_bias_ramp),
-    ("12 custom range-edit ring-out", check_custom_range_edit),
-    ("13 display tap", check_display_tap),
+    ("5 parameter ramps/RUN", check_ramps_run),
+    ("6 hum", check_hum),
+    ("7 protocol parser", check_protocol),
+    ("8 bias paused level", check_bias_paused),
+    ("9 bias swing centre", check_bias_centre),
+    ("10 bias ramp", check_bias_ramp),
+    ("11 display tap", check_display_tap),
 ]
 
 

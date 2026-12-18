@@ -77,11 +77,6 @@ typedef struct {
     uint8_t          len;
 } rhythm_pattern_t;
 
-typedef struct {
-    uint8_t tpl;    /* ecg_tpl_id_t                                  */
-    float   rr_ms;  /* interval to the next beat, ECG_SEQ_MIN..MAX   */
-} seq_slot_t;
-
 /* ---- rhythm patterns ---------------------------------------------------- */
 static const uint8_t seq_normal[]    = { ECG_TPL_NORMAL };
 static const uint8_t seq_bigeminy[]  = { ECG_TPL_NORMAL, ECG_TPL_PVC };
@@ -135,12 +130,11 @@ static const rhythm_pattern_t s_patterns[ECG_RHYTHM_COUNT] = {
     [ECG_RHYTHM_AFIB]      = { seq_afib,      iv_afib,      sizeof(seq_afib)      },
     [ECG_RHYTHM_LBBB]      = { seq_lbbb,      iv_lbbb,      sizeof(seq_lbbb)      },
     [ECG_RHYTHM_RBBB]      = { seq_rbbb,      iv_rbbb,      sizeof(seq_rbbb)      },
-    /* ECG_RHYTHM_CUSTOM has no static pattern; it plays s_seq_act[]. */
 };
 
 static const char *const s_rhythm_keys[ECG_RHYTHM_COUNT] = {
     "normal", "bigeminy", "trigeminy", "couplet",
-    "vt", "afib", "lbbb", "rbbb", "custom",
+    "vt", "afib", "lbbb", "rbbb",
 };
 
 /* 50.00 Hz power-line sine at 2 kSa/s: exactly 40 samples per cycle.
@@ -180,16 +174,6 @@ static float   s_cur_gain;       /* 1 / span_q                              */
 static float   s_cur_base;       /* -mid_q / span_q                         */
 static float   s_base_cur;       /* smoothed baseline offset, span units    */
 static uint32_t s_lcg = 0x13579BDFu;
-
-/* Custom sequence.  The config side is written by the API (main loop);
- * engine_fill() takes a private snapshot (s_seq_act) whenever s_seq_gen
- * advances, so the ISR never reads a half-written slot. */
-static seq_slot_t s_seq_cfg[ECG_SEQ_MAX];
-static uint8_t    s_seq_len_cfg = 4u;
-static volatile uint32_t s_seq_gen;
-static seq_slot_t s_seq_act[ECG_SEQ_MAX];
-static uint8_t    s_seq_len_act;
-static uint32_t   s_seq_seen;
 
 static volatile uint16_t s_tel_buf[TEL_RING_SIZE];
 static volatile uint16_t s_tel_head;
@@ -232,52 +216,17 @@ static int ci_equal(const char *a, const char *b)
 }
 
 /* ---- ranges ------------------------------------------------------------- */
-/* Peak-to-peak range of the templates a rhythm can play: the pattern's
- * templates for a built-in rhythm, the union of the active sequence's
- * templates for ECG_RHYTHM_CUSTOM.  The p-p range is centred on the bias. */
+/* Peak-to-peak range of the templates a rhythm can play: the union of the
+ * pattern's templates.  The p-p range is centred on the bias. */
 static void rhythm_range(uint8_t rhythm, float *mid_q, float *span_q)
 {
     int16_t mn = 32767;
     int16_t mx = -32768;
 
-    if (rhythm == ECG_RHYTHM_CUSTOM) {
-        for (uint8_t i = 0; i < s_seq_len_act; i++) {
-            uint8_t id = s_seq_act[i].tpl;
-            if ((unsigned)id >= ECG_TPL_COUNT) continue;
-            const ecg_tpl_t *t = &ecg_templates[id];
-            if (t->min_q < mn) mn = t->min_q;
-            if (t->max_q > mx) mx = t->max_q;
-        }
-    } else {
-        if ((unsigned)rhythm >= ECG_RHYTHM_COUNT) rhythm = ECG_RHYTHM_NORMAL;
-        const rhythm_pattern_t *pat = &s_patterns[rhythm];
-        for (uint8_t i = 0; i < pat->len; i++) {
-            const ecg_tpl_t *t = &ecg_templates[pat->seq[i]];
-            if (t->min_q < mn) mn = t->min_q;
-            if (t->max_q > mx) mx = t->max_q;
-        }
-    }
-    if (mn > mx) { mn = 0; mx = 0; }
-    *mid_q = 0.5f * ((float)mn + (float)mx);
-    *span_q = (float)((int32_t)mx - (int32_t)mn);
-    if (*span_q < 1.0f) *span_q = 1.0f;
-}
-
-/* Union mid/span of the requested (config-side) custom sequence.  Used by
- * engine_fill() to decide whether an edit changes the sounding range before
- * the config snapshot is committed. */
-static void seq_cfg_range(float *mid_q, float *span_q)
-{
-    int16_t mn = 32767;
-    int16_t mx = -32768;
-    uint8_t len = s_seq_len_cfg;
-
-    if (len < 1u) len = 1u;
-    if (len > (uint8_t)ECG_SEQ_MAX) len = (uint8_t)ECG_SEQ_MAX;
-    for (uint8_t i = 0; i < len; i++) {
-        uint8_t id = s_seq_cfg[i].tpl;
-        if ((unsigned)id >= (unsigned)ECG_TPL_COUNT) continue;
-        const ecg_tpl_t *t = &ecg_templates[id];
+    if ((unsigned)rhythm >= ECG_RHYTHM_COUNT) rhythm = ECG_RHYTHM_NORMAL;
+    const rhythm_pattern_t *pat = &s_patterns[rhythm];
+    for (uint8_t i = 0; i < pat->len; i++) {
+        const ecg_tpl_t *t = &ecg_templates[pat->seq[i]];
         if (t->min_q < mn) mn = t->min_q;
         if (t->max_q > mx) mx = t->max_q;
     }
@@ -285,16 +234,6 @@ static void seq_cfg_range(float *mid_q, float *span_q)
     *mid_q = 0.5f * ((float)mn + (float)mx);
     *span_q = (float)((int32_t)mx - (int32_t)mn);
     if (*span_q < 1.0f) *span_q = 1.0f;
-}
-
-/* Publish the config-side custom sequence to the ISR-owned snapshot. */
-static void commit_seq_config(uint32_t gen)
-{
-    for (uint8_t i = 0; i < (uint8_t)ECG_SEQ_MAX; i++) {
-        s_seq_act[i] = s_seq_cfg[i];
-    }
-    s_seq_len_act = s_seq_len_cfg;
-    s_seq_seen = gen;
 }
 
 /* Cache the range of the rhythm new voices will belong to. */
@@ -324,21 +263,6 @@ static uint8_t voices_active(void)
         if (s_voices[i].active) return 1u;
     }
     return 0u;
-}
-
-static void load_seq_defaults(void)
-{
-    for (uint8_t i = 0; i < (uint8_t)ECG_SEQ_MAX; i++) {
-        s_seq_cfg[i].tpl = ECG_TPL_NORMAL;
-        s_seq_cfg[i].rr_ms = 800.0f;
-    }
-    s_seq_cfg[0].tpl = ECG_TPL_NORMAL; s_seq_cfg[0].rr_ms = 800.0f;
-    s_seq_cfg[1].tpl = ECG_TPL_NORMAL; s_seq_cfg[1].rr_ms = 800.0f;
-    s_seq_cfg[2].tpl = ECG_TPL_PVC;    s_seq_cfg[2].rr_ms = 400.0f;
-    s_seq_cfg[3].tpl = ECG_TPL_NORMAL; s_seq_cfg[3].rr_ms = 1250.0f;
-    s_seq_len_cfg = 4u;
-    s_seq_gen = 0u;
-    commit_seq_config(0u);
 }
 
 /* ---- synthesis ---------------------------------------------------------- */
@@ -468,7 +392,6 @@ static void engine_fill(uint16_t *dst, uint32_t n)
     uint8_t run = s_run;
     uint8_t rhythm = s_last_rhythm;  /* applied rhythm (owns sounding voices) */
     uint8_t req_rhythm = s_rhythm;   /* requests are sampled once per fill */
-    uint32_t req_gen = s_seq_gen;
     uint8_t pending = 0u;            /* waiting for old voices to ring out */
     uint8_t active = voices_active();
     uint8_t restarting = (uint8_t)(run && !s_prev_run);
@@ -485,33 +408,6 @@ static void engine_fill(uint16_t *dst, uint32_t n)
         active = 0u;
     }
     s_prev_run = run;
-
-    /* Pick up an edited custom sequence.  Voices capture their scaling at
-     * start, so an edit that changes the union range of the sounding
-     * sequence follows the same ring-out rule as a rhythm switch: no new
-     * voices until the old ones have finished, then restart from slot 0.
-     * An edit with the same range restarts at once. */
-    if (req_gen != s_seq_seen) {
-        uint8_t defer = 0u;
-        if (rhythm == ECG_RHYTHM_CUSTOM && active) {
-            float new_mid, new_span;
-            seq_cfg_range(&new_mid, &new_span);
-            if (new_mid != s_cur_mid_q || new_span != s_cur_span_q) {
-                defer = 1u;
-            }
-        }
-        if (defer) {
-            pending = 1u;
-            s_pattern_idx = 0u;
-        } else {
-            commit_seq_config(req_gen);
-            if (rhythm == ECG_RHYTHM_CUSTOM) {
-                select_current_range(rhythm);
-                s_pattern_idx = 0u;
-                if (run && !restarting) s_next_voice_in = 0.0f; /* slot 0 now */
-            }
-        }
-    }
 
     /* Rhythm switch.  Same-scaling rhythms may mix freely and switch at
      * once; a rhythm with a different range starts only after the sounding
@@ -534,51 +430,31 @@ static void engine_fill(uint16_t *dst, uint32_t n)
 
     for (uint32_t i = 0; i < n; i++) {
         if (pending) {
-            /* A deferred switch/edit only waits for the old voices to end.
+            /* A deferred switch only waits for the old voices to end.
              * The scaling comparison was hoisted to fill entry; this path
              * just polls the voice flags so the new pattern can start on
              * the very sample the last old voice finishes. */
             if (!voices_active()) {
-                uint32_t gen2 = s_seq_gen;
                 uint8_t r2 = s_rhythm;
-                uint8_t range_dirty = (uint8_t)(rhythm == ECG_RHYTHM_CUSTOM);
-                if (gen2 != s_seq_seen) {
-                    commit_seq_config(gen2);
-                }
                 if (r2 != rhythm) {
                     rhythm = r2;
                     s_last_rhythm = rhythm;
-                    range_dirty = 1u;
+                    select_current_range(rhythm);
                 }
-                if (range_dirty) select_current_range(rhythm);
                 s_pattern_idx = 0u;
-                s_next_voice_in = 0.0f;     /* restart from slot 0 at once */
+                s_next_voice_in = 0.0f;     /* restart at once */
                 pending = 0u;
             }
         }
         if (run && !pending) {
             if (s_next_voice_in <= 0.0f) {
-                uint8_t tpl;
-                float interval_ms;
-
-                if (rhythm == ECG_RHYTHM_CUSTOM) {
-                    uint8_t len = s_seq_len_act;
-                    if (len < 1u || len > (uint8_t)ECG_SEQ_MAX) len = 1u;
-                    if (s_pattern_idx >= len) s_pattern_idx = 0u;
-                    const seq_slot_t *slot = &s_seq_act[s_pattern_idx];
-                    tpl = slot->tpl;
-                    interval_ms = slot->rr_ms;
-                    if ((unsigned)tpl >= ECG_TPL_COUNT) tpl = ECG_TPL_NORMAL;
-                    s_pattern_idx = (uint8_t)((s_pattern_idx + 1u) % len);
-                } else {
-                    const rhythm_pattern_t *pat = &s_patterns[rhythm];
-                    if (s_pattern_idx >= pat->len) s_pattern_idx = 0u;
-                    tpl = pat->seq[s_pattern_idx];
-                    interval_ms = pattern_interval_ms(pat, s_pattern_idx,
-                                                      rhythm);
-                    s_pattern_idx =
-                        (uint8_t)((s_pattern_idx + 1u) % pat->len);
-                }
+                const rhythm_pattern_t *pat = &s_patterns[rhythm];
+                if (s_pattern_idx >= pat->len) s_pattern_idx = 0u;
+                uint8_t tpl = pat->seq[s_pattern_idx];
+                float interval_ms = pattern_interval_ms(pat, s_pattern_idx,
+                                                        rhythm);
+                s_pattern_idx =
+                    (uint8_t)((s_pattern_idx + 1u) % pat->len);
                 voice_start(tpl);
                 s_next_voice_in += interval_ms * (float)ECG_OUT_FS_HZ / 1000.0f;
             }
@@ -687,7 +563,6 @@ void EcgEngine_Init(void)
     s_bias_cur = ECG_BIAS_DEFAULT_V;
     s_hum_cur = 0.0f;
     s_hum_idx = 0u;
-    load_seq_defaults();
     select_current_range(ECG_RHYTHM_NORMAL);
     s_base_cur = s_cur_base;
     s_next_voice_in = 0.05f * (float)ECG_OUT_FS_HZ;
@@ -757,36 +632,6 @@ void EcgEngine_SetStreaming(uint8_t on)
 void EcgEngine_SetCouplingMs(float ms)
 {
     s_ci_ms = clampf(ms, ECG_CI_MIN_MS, ECG_CI_MAX_MS);
-}
-
-void EcgEngine_SetSeqLen(uint8_t n)
-{
-    if (n < 1u) n = 1u;
-    if (n > (uint8_t)ECG_SEQ_MAX) n = (uint8_t)ECG_SEQ_MAX;
-    s_seq_len_cfg = n;
-    s_seq_gen = s_seq_gen + 1u;
-}
-
-void EcgEngine_SetSeqSlot(uint8_t idx, ecg_tpl_id_t tpl, float rr_ms)
-{
-    if (idx >= (uint8_t)ECG_SEQ_MAX) return;
-    if ((unsigned)tpl >= (unsigned)ECG_TPL_COUNT) return;
-    if (rr_ms != rr_ms) return;                 /* reject NaN */
-    s_seq_cfg[idx].tpl = (uint8_t)tpl;
-    s_seq_cfg[idx].rr_ms = clampf(rr_ms, ECG_SEQ_MIN_MS, ECG_SEQ_MAX_MS);
-    s_seq_gen = s_seq_gen + 1u;
-}
-
-uint8_t EcgEngine_GetSeqLen(void)
-{
-    return s_seq_len_cfg;
-}
-
-void EcgEngine_GetSeqSlot(uint8_t idx, ecg_tpl_id_t *tpl, float *rr_ms)
-{
-    if (idx >= (uint8_t)ECG_SEQ_MAX) return;
-    if (tpl != NULL) *tpl = (ecg_tpl_id_t)s_seq_cfg[idx].tpl;
-    if (rr_ms != NULL) *rr_ms = s_seq_cfg[idx].rr_ms;
 }
 
 float EcgEngine_GetAmplitude(void) { return s_amp_vpp; }

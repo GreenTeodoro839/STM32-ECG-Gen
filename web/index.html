@@ -80,7 +80,6 @@
     background: var(--panel-2); color: var(--text); border: 1px solid var(--line);
   }
   .hint { color: var(--muted); font-size: 12px; line-height: 1.6; margin-top: 6px; }
-  .hint.warn-hint { color: var(--accent-2); }
   .button-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .button-row.one { grid-template-columns: 1fr; }
   .mt10 { margin-top: 10px; }
@@ -158,61 +157,6 @@
   canvas { display: block; width: 100%; height: auto; border-radius: 12px; background: var(--paper); box-shadow: inset 0 0 0 1px rgba(0,0,0,.06); }
   .monitor-foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 6px 0; color: var(--muted); font-size: 12px; flex-wrap: wrap; }
 
-  /* Custom sequence card */
-  .seq-card { transition: border-color .18s ease, box-shadow .18s ease; }
-  .seq-card.is-custom { border-color: #3f8f79; box-shadow: 0 0 0 1px rgba(78,201,168,.22), inset 0 0 46px rgba(78,201,168,.035); }
-  .seq-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
-  .seq-head h2 { margin: 0; }
-  .dirty-badge {
-    display: none; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 600;
-    padding: 3px 9px; border-radius: 999px; color: #ffd79a;
-    border: 1px solid rgba(240,180,90,.55); background: rgba(240,180,90,.12);
-  }
-  .dirty-badge::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--accent-2); }
-  .dirty-badge.show { display: inline-flex; }
-  .seq-desc { margin: -2px 0 12px; color: var(--muted); font-size: 12px; line-height: 1.65; }
-  .seq-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
-  #btnAddSlot { padding: 6px 11px; font-size: 12.5px; }
-  .seq-summary { font-size: 12px; color: #cfdae5; font-variant-numeric: tabular-nums; }
-  .seq-presets { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; margin-bottom: 12px; }
-  .seq-presets-label { font-size: 11px; color: var(--muted); letter-spacing: .8px; margin-right: 2px; }
-  .seq-chip { padding: 4px 9px; font-size: 11.5px; border-radius: 999px; color: var(--muted); }
-  .seq-chip:hover { transform: none; color: var(--text); border-color: #48627a; }
-  .seq-chip.active { background: #24443c; border-color: #3f8f79; color: #bdf3e3; }
-  .seq-list { display: flex; flex-direction: column; gap: 7px; max-height: 390px; overflow: auto; padding-right: 3px; }
-  .seq-slot {
-    display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
-    padding: 7px 9px; border: 1px solid var(--line); border-radius: 10px; background: rgba(9,15,21,.28);
-  }
-  .slot-idx { width: 22px; flex: 0 0 22px; text-align: center; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
-  .seg-group { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; flex: 0 0 auto; }
-  .seg-btn {
-    border: 0; border-radius: 0; padding: 5px 9px; font-size: 12px; line-height: 1.25;
-    background: transparent; color: var(--muted); transform: none;
-  }
-  .seg-btn:hover { transform: none; border-color: transparent; background: rgba(255,255,255,.05); color: var(--text); }
-  .seg-btn + .seg-btn { border-left: 1px solid var(--line); }
-  .seg-btn.active { color: #06251d; font-weight: 650; }
-  .seg-btn.active:hover { filter: brightness(1.08); }
-  .seg-btn.tpl-N.active { background: #4ec9a8; }
-  .seg-btn.tpl-V.active { background: #ef6b6b; color: #2a0808; }
-  .seg-btn.tpl-L.active { background: #f0b45a; color: #2b1c05; }
-  .seg-btn.tpl-R.active { background: #6ea8fe; color: #071a33; }
-  .slot-ms-wrap { display: inline-flex; align-items: center; gap: 4px; }
-  .slot-ms-wrap .num { width: 66px; flex: 0 0 66px; }
-  .slot-ms-wrap .unit { font-size: 11px; color: var(--muted); }
-  .slot-actions { display: inline-flex; gap: 5px; margin-left: auto; flex-wrap: wrap; }
-  .mini-btn { padding: 4px 8px; font-size: 11.5px; border-radius: 7px; background: rgba(31,45,59,.8); }
-  .mini-btn:hover { transform: none; }
-  .mini-btn.danger { color: #ffb4b4; border-color: rgba(239,107,107,.35); }
-  .mini-btn.danger:hover { border-color: rgba(239,107,107,.7); background: rgba(239,107,107,.12); }
-  .seq-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
-  .seq-actions button { padding: 8px 13px; font-size: 13px; }
-  .seq-wire {
-    flex: 1 1 100%; font-family: Consolas, "Cascadia Mono", monospace; font-size: 11px;
-    color: var(--muted); overflow-wrap: anywhere; word-break: normal; line-height: 1.5;
-  }
-
   /* Device & log */
   .warnbox { display: none; margin-top: 10px; padding: 11px 13px; border-radius: 9px; background: rgba(239,107,107,.08); border: 1px solid rgba(239,107,107,.35); color: #ffb4b4; font-size: 12px; line-height: 1.6; }
   .warnbox.show { display: block; }
@@ -226,9 +170,9 @@
   .log pre .cmd { color: var(--accent); }
   .log pre .err { color: var(--danger); }
   .log pre .note { color: var(--accent-2); }
-  .seq-list::-webkit-scrollbar, .log pre::-webkit-scrollbar { width: 8px; height: 8px; }
-  .seq-list::-webkit-scrollbar-thumb, .log pre::-webkit-scrollbar-thumb { background: #33485c; border-radius: 999px; }
-  .seq-list::-webkit-scrollbar-track, .log pre::-webkit-scrollbar-track { background: transparent; }
+  .log pre::-webkit-scrollbar { width: 8px; height: 8px; }
+  .log pre::-webkit-scrollbar-thumb { background: #33485c; border-radius: 999px; }
+  .log pre::-webkit-scrollbar-track { background: transparent; }
   .cmd-row { display: flex; gap: 8px; margin-top: 8px; }
   .cmd-input {
     flex: 1 1 auto; min-width: 0; font: 12px Consolas, "Cascadia Mono", monospace;
@@ -248,8 +192,6 @@
     header { padding: 14px 16px; flex-wrap: wrap; gap: 12px; }
     main { padding: 14px 14px 24px; }
     footer { padding: 0 14px 22px; }
-    .slot-actions { margin-left: 0; }
-    .seg-btn { padding: 5px 7px; font-size: 11.5px; }
     .card { padding: 15px; }
   }
 </style>
@@ -282,7 +224,6 @@
         <option value="afib">心房颤动（AFib）</option>
         <option value="lbbb">左束支阻滞（LBBB）</option>
         <option value="rbbb">右束支阻滞（RBBB）</option>
-        <option value="custom">自定义序列（CUSTOM）</option>
       </select>
     </div>
 
@@ -360,7 +301,7 @@
       <div class="cmd-row">
         <input type="text" id="cmdInput" class="cmd-input" placeholder="输入命令，如 GET / SET BIAS 1.2" autocomplete="off" spellcheck="false" aria-label="手动串口命令">
       </div>
-      <div class="cmd-hint">Enter 发送原始命令；回复中的 GET / SEQ / INFO 会同步更新页面。</div>
+      <div class="cmd-hint">Enter 发送原始命令；回复中的 GET / INFO 会同步更新页面。</div>
     </div>
   </aside>
 
@@ -396,34 +337,6 @@
         <span id="fpsLabel">—</span>
       </div>
     </section>
-
-    <section class="card seq-card" id="seqCard" aria-labelledby="seqTitle">
-      <div class="seq-head">
-        <h2 id="seqTitle">自定义序列</h2>
-        <span class="dirty-badge" id="seqDirty">有未下发修改</span>
-      </div>
-      <p class="seq-desc">
-        可自由组合 1–16 个心拍模板与到下一拍的间隔（200–3000 ms），模拟偶发室早（PVC）、窦性停搏 / 漏搏、多态性心律等；
-        仅在节律选择「自定义序列」时播放。间隔为整数毫秒，修改后需写入设备。
-      </p>
-      <div class="seq-toolbar">
-        <button type="button" id="btnAddSlot">+ 添加一拍</button>
-        <div class="seq-summary" id="seqSummary">当前 4/16 槽 · 总时长 3250 ms · 等效平均心率 73.8 bpm</div>
-      </div>
-      <div class="seq-presets" id="seqPresets" role="group" aria-label="内置测试序列">
-        <span class="seq-presets-label">内置测试序列</span>
-        <button type="button" class="seq-chip" data-seq="N,800,N,800,V,400,N,1250">默认(偶发早搏)</button>
-        <button type="button" class="seq-chip" data-seq="N,800,N,800,N,2400">漏搏/停搏(2.4s)</button>
-        <button type="button" class="seq-chip" data-seq="N,800,N,800,N,800,N,800,V,400,N,1200">五联律偶发PVC</button>
-        <button type="button" class="seq-chip" data-seq="N,800,L,800,R,800,V,450,N,1150">多态混合(N/L/R/V)</button>
-      </div>
-      <div class="seq-list" id="seqList"></div>
-      <div class="seq-actions">
-        <button type="button" id="btnWriteSeq">仅写入序列 (SET SEQ)</button>
-        <button type="button" class="primary" id="btnWritePlaySeq">写入并播放自定义</button>
-        <span class="seq-wire" id="seqWire">SET SEQ N,800,N,800,V,400,N,1250</span>
-      </div>
-    </section>
   </div>
 </main>
 
@@ -434,7 +347,7 @@
   <a href="https://physionet.org/content/mitdb/1.0.0/" target="_blank" rel="noreferrer">physionet.org/content/mitdb</a><br>
   用 Chrome / Edge 直接打开本文件即可连接设备，不需要本地服务器；若浏览器限制 file://，再运行 <code>python tools/serve_webui.py</code> 作为备选。<br>
   DAC 输出：0–3.3 V 单端；直流偏置可调（默认 1.65 V），是峰峰值摆动的中心，网页纵轴直接显示 PA4 电压。
-  本页可直接编辑幅度、偏置、工频、心率、联律间期（CI）与 1–16 槽自定义序列；连接时只发送 INFO / GET / SEQ 读取设备状态，不会覆盖板上参数，需要把页面当前设置写入设备时请点「下发全部参数」或对应的写入按钮。
+  本页可直接编辑幅度、偏置、工频、心率与联律间期（CI）；连接时只发送 INFO / GET 读取设备状态，不会覆盖板上参数，需要把页面当前设置写入设备时请点「下发全部参数」。
 </footer>
 
 <script>
@@ -447,9 +360,6 @@
   const DAC_FULL_SCALE_V = 3.3;   // DAC reference: 0..3.3 V
   const BIAS_MID_V = 1.65;
   const CLIP_EPS = 1e-6;
-  const SEQ_MAX = 16;
-  const SEQ_MIN_MS = 200;
-  const SEQ_MAX_MS = 3000;
   const PARAM_DEBOUNCE_MS = 90;
 
   const $ = (id) => document.getElementById(id);
@@ -460,7 +370,7 @@
     btnConnect: $("btnConnect"),
     rhythm: $("rhythm"),
     rhythmLabel: $("rhythmLabel"),
-    hr: $("hr"), hrNum: $("hrNum"), hrVal: $("hrVal"), hrHint: $("hrHint"),
+    hr: $("hr"), hrNum: $("hrNum"), hrVal: $("hrVal"),
     amp: $("amp"), ampNum: $("ampNum"), ampVal: $("ampVal"),
     bias: $("bias"), biasNum: $("biasNum"), biasVal: $("biasVal"),
     hum: $("hum"), humNum: $("humNum"), humVal: $("humVal"),
@@ -474,23 +384,18 @@
     statRhythm: $("statRhythm"), statHum: $("statHum"),
     clipBadge: $("clipBadge"), streamPill: $("streamPill"),
     presetBar: $("presetBar"), fpsLabel: $("fpsLabel"),
-    seqCard: $("seqCard"), seqDirty: $("seqDirty"), btnAddSlot: $("btnAddSlot"),
-    seqSummary: $("seqSummary"), seqPresets: $("seqPresets"), seqList: $("seqList"),
-    btnWriteSeq: $("btnWriteSeq"), btnWritePlaySeq: $("btnWritePlaySeq"), seqWire: $("seqWire"),
   };
 
   const RHYTHM_NAMES = {
     normal: "正常", bigeminy: "二联律", trigeminy: "三联律", couplet: "成对 PVC",
-    vt: "VT", afib: "AFib", lbbb: "LBBB", rbbb: "RBBB", custom: "自定义",
+    vt: "VT", afib: "AFib", lbbb: "LBBB", rbbb: "RBBB",
   };
   const RHYTHM_FULL = {
     normal: "正常窦性", bigeminy: "PVC 二联律", trigeminy: "PVC 三联律",
     couplet: "PVC 成对", vt: "室性心动过速", afib: "心房颤动",
-    lbbb: "左束支阻滞", rbbb: "右束支阻滞", custom: "自定义序列",
+    lbbb: "左束支阻滞", rbbb: "右束支阻滞",
   };
   const CI_RHYTHMS = new Set(["bigeminy", "trigeminy", "couplet"]);
-  const TPL_ORDER = ["N", "V", "L", "R"];
-  const TPL_LABELS = { N: "N 正常", V: "V 室早PVC", L: "L 左束支", R: "R 右束支" };
 
   const PARAMS = {
     hr:   { min: 15,  max: 300,  step: 1,    digits: 0, default: 75,   unit: "bpm" },
@@ -511,22 +416,11 @@
     { id: "hum50",    label: "50Hz 滤波测试", rhythm: "normal",   hr: 75,  bias: 1.65, hum: 0.60 },
   ];
 
-  function defaultSeq() {
-    return [
-      { tpl: "N", ms: 800 },
-      { tpl: "N", ms: 800 },
-      { tpl: "V", ms: 400 },
-      { tpl: "N", ms: 1250 },
-    ];
-  }
-
   const state = {
     port: null, reader: null, writer: null, reading: false, disconnecting: false,
     connected: false, run: true, streaming: true,
     amp: 3.0, bias: 1.65, hum: 0.0, hr: 75, ci: 400, rhythm: "normal",
-    seq: defaultSeq(), seqDirty: false, seqLen: 4, deviceSeq: "N,800,N,800,V,400,N,1250",
     info: null, rhythmList: null, ui: null,
-    pendingSeqSends: [],
     outstandingCmds: [],
     samples: new Float32Array(CAPACITY),
     head: 0, count: 0,
@@ -595,42 +489,6 @@
     const n = Number(v);
     if (!Number.isFinite(n)) return "—";
     return Math.abs(n - Math.round(n)) < 0.05 ? String(Math.round(n)) : n.toFixed(1);
-  }
-
-  // ---------------- custom sequence model ----------------
-  function parseSeqSlots(text) {
-    const s = String(text == null ? "" : text).trim();
-    if (!s) return null;
-    const parts = s.split(",").map((p) => p.trim());
-    if (parts.length < 2 || parts.length % 2 !== 0) return null;
-    const slots = [];
-    for (let i = 0; i < parts.length; i += 2) {
-      const tpl = parts[i].toUpperCase();
-      if (!hasOwn(TPL_LABELS, tpl)) return null;
-      const rawMs = parts[i + 1];
-      if (!/^\d+$/.test(rawMs)) return null;
-      let msNum = rawMs.length > 8 ? Infinity : Number(rawMs);
-      if (!Number.isFinite(msNum)) msNum = SEQ_MAX_MS;
-      const ms = clamp(Math.round(msNum), SEQ_MIN_MS, SEQ_MAX_MS);
-      slots.push({ tpl, ms });
-      if (slots.length > SEQ_MAX) return null;
-    }
-    return slots.length >= 1 ? slots : null;
-  }
-
-  function wireFromSlots(slots) {
-    return (slots || []).map((slot) => {
-      const tpl = String((slot && slot.tpl) || "N").toUpperCase();
-      const t = hasOwn(TPL_LABELS, tpl) ? tpl : "N";
-      const rawMs = Number(slot && slot.ms);
-      const ms = Number.isFinite(rawMs) ? clamp(Math.round(rawMs), SEQ_MIN_MS, SEQ_MAX_MS) : 800;
-      return t + "," + ms;
-    }).join(",");
-  }
-
-  function setSeqFromSlots(slots) {
-    state.seq = slots.map((s) => ({ tpl: s.tpl, ms: s.ms }));
-    state.seqLen = state.seq.length;
   }
 
   // ---------------- derived calculations ----------------
@@ -712,20 +570,6 @@
     }
   }
 
-  function updateCustomHint() {
-    if (state.rhythm === "custom") {
-      const n = state.seq.length;
-      const total = state.seq.reduce((sum, s) => sum + (Number.isFinite(s.ms) ? s.ms : 0), 0);
-      const avg = total > 0 && n > 0 ? (60000 * n) / total : NaN;
-      els.hrHint.textContent = "当前为自定义序列，心率由各槽位间隔决定（平均约 " +
-        (Number.isFinite(avg) ? avg.toFixed(1) : "—") + " bpm）";
-      els.hrHint.classList.add("warn-hint");
-    } else {
-      els.hrHint.textContent = "改变 R-R 间期；心拍形态保持原始记录时长。";
-      els.hrHint.classList.remove("warn-hint");
-    }
-  }
-
   function updatePresetHighlight() {
     for (const btn of els.presetBar.querySelectorAll("button[data-preset]")) {
       const p = PRESETS.find((x) => x.id === btn.dataset.preset);
@@ -767,160 +611,7 @@
     }
     updateClipUI();
     updateCiUI();
-    updateCustomHint();
     updatePresetHighlight();
-    els.seqCard.classList.toggle("is-custom", state.rhythm === "custom");
-  }
-
-  function updateSeqSummary() {
-    const n = state.seq.length;
-    const total = state.seq.reduce((sum, s) => sum + (Number.isFinite(s.ms) ? s.ms : 0), 0);
-    const avg = total > 0 && n > 0 ? (60000 * n) / total : NaN;
-    els.seqSummary.textContent = "当前 " + n + "/16 槽 · 总时长 " + total + " ms · 等效平均心率 " +
-      (Number.isFinite(avg) ? avg.toFixed(1) : "—") + " bpm";
-    els.btnAddSlot.disabled = n >= SEQ_MAX;
-    const canon = wireFromSlots(state.seq);
-    if (els.seqWire) els.seqWire.textContent = "SET SEQ " + canon;
-    for (const btn of els.seqPresets.querySelectorAll("button[data-seq]")) {
-      const match = btn.dataset.seq === canon;
-      btn.classList.toggle("active", match);
-      btn.setAttribute("aria-pressed", match ? "true" : "false");
-    }
-  }
-
-  function updateSeqDirtyUI() {
-    const dirty = !!state.seqDirty;
-    els.seqDirty.classList.toggle("show", dirty);
-    els.seqCard.classList.toggle("has-dirty", dirty);
-  }
-
-  function renderSeqList() {
-    els.seqList.textContent = "";
-    const n = state.seq.length;
-    state.seq.forEach((slot, i) => {
-      const row = document.createElement("div");
-      row.className = "seq-slot";
-      row.dataset.index = String(i);
-
-      const idx = document.createElement("span");
-      idx.className = "slot-idx";
-      idx.textContent = String(i + 1).padStart(2, "0");
-      row.appendChild(idx);
-
-      const seg = document.createElement("div");
-      seg.className = "seg-group";
-      seg.setAttribute("role", "group");
-      seg.setAttribute("aria-label", "槽位 " + (i + 1) + " 模板");
-      for (const tpl of TPL_ORDER) {
-        const b = document.createElement("button");
-        b.type = "button";
-        b.className = "seg-btn tpl-" + tpl + (slot.tpl === tpl ? " active" : "");
-        b.dataset.action = "tpl";
-        b.dataset.tpl = tpl;
-        b.dataset.index = String(i);
-        b.textContent = TPL_LABELS[tpl];
-        b.setAttribute("aria-pressed", slot.tpl === tpl ? "true" : "false");
-        seg.appendChild(b);
-      }
-      row.appendChild(seg);
-
-      const msWrap = document.createElement("div");
-      msWrap.className = "slot-ms-wrap";
-      const inp = document.createElement("input");
-      inp.type = "number";
-      inp.id = "seqMs" + i;
-      inp.name = "seqMs" + i;
-      inp.className = "num slot-ms";
-      inp.min = String(SEQ_MIN_MS);
-      inp.max = String(SEQ_MAX_MS);
-      inp.step = "1";
-      inp.value = String(slot.ms);
-      inp.dataset.index = String(i);
-      inp.inputMode = "numeric";
-      inp.setAttribute("aria-label", "槽位 " + (i + 1) + " 到下一拍间隔 (ms)");
-      inp.title = "到下一拍的间隔 (200–3000 ms)";
-      msWrap.appendChild(inp);
-      const unit = document.createElement("span");
-      unit.className = "unit";
-      unit.textContent = "ms";
-      msWrap.appendChild(unit);
-      row.appendChild(msWrap);
-
-      const acts = document.createElement("div");
-      acts.className = "slot-actions";
-      const defs = [
-        { action: "up", label: "上移", title: "上移本槽位", disabled: i === 0 },
-        { action: "down", label: "下移", title: "下移本槽位", disabled: i === n - 1 },
-        { action: "dup", label: "复制", title: "复制本槽位到下一行", disabled: n >= SEQ_MAX },
-        { action: "del", label: "删除", title: "删除本槽位", disabled: n <= 1, danger: true },
-      ];
-      for (const d of defs) {
-        const b = document.createElement("button");
-        b.type = "button";
-        b.className = "mini-btn" + (d.danger ? " danger" : "");
-        b.textContent = d.label;
-        b.title = d.title;
-        b.dataset.action = d.action;
-        b.dataset.index = String(i);
-        b.disabled = d.disabled;
-        acts.appendChild(b);
-      }
-      row.appendChild(acts);
-      els.seqList.appendChild(row);
-    });
-  }
-
-  function updateSeqUI(rebuild) {
-    if (rebuild) renderSeqList();
-    updateSeqSummary();
-    updateSeqDirtyUI();
-    updateCustomHint();
-  }
-
-  // Restore keyboard focus after renderSeqList() rebuilds the slot rows.
-  function restoreSeqFocus(target) {
-    const list = els.seqList;
-    const tryFocus = (el) => {
-      if (el && !el.disabled) {
-        el.focus({ preventScroll: true });
-        return true;
-      }
-      return false;
-    };
-    const rowBtn = (index, action, tpl) => {
-      if (!Number.isInteger(index) || index < 0 || index >= state.seq.length) return null;
-      const row = list.querySelector('.seq-slot[data-index="' + index + '"]');
-      if (!row) return null;
-      if (action === "tpl" && tpl) {
-        return row.querySelector('button[data-action="tpl"][data-tpl="' + tpl + '"]');
-      }
-      return row.querySelector('button[data-action="' + action + '"]');
-    };
-    const t = target || {};
-    if (tryFocus(rowBtn(t.index, t.action, t.tpl))) return true;
-    // Same row fallback: template buttons, then sibling row actions.
-    const idx = Number.isInteger(t.index) ? t.index : -1;
-    if (idx >= 0 && idx < state.seq.length) {
-      const row = list.querySelector('.seq-slot[data-index="' + idx + '"]');
-      if (row) {
-        const pref = [t.action, "down", "up", "dup", "del"];
-        for (const action of pref) {
-          if (action && tryFocus(row.querySelector('button[data-action="' + action + '"]'))) return true;
-        }
-        if (tryFocus(row.querySelector('button[data-action="tpl"]'))) return true;
-      }
-    }
-    if (tryFocusAddButton()) return true;
-    if (tryFocus(list.querySelector("button:not(:disabled)"))) return true;
-    return false;
-  }
-
-  function tryFocusAddButton() {
-    if (els.btnAddSlot && !els.btnAddSlot.disabled) {
-      els.btnAddSlot.focus({ preventScroll: true });
-      return true;
-    }
-    return false;
   }
 
   function renderDeviceInfo() {
@@ -991,7 +682,6 @@
       state.connected = true;
       state.reading = true;
       state.info = null;
-      state.pendingSeqSends = [];
       state.outstandingCmds = [];
       state.writeChain = Promise.resolve();
       els.dot.classList.add("on");
@@ -1001,11 +691,10 @@
         .map((v) => "0x" + Number(v).toString(16).padStart(4, "0")).join(":");
       els.portLabel.textContent = usb ? "已连接 " + usb : "已连接";
       renderDeviceInfo();
-      logLine("// 已打开串口 " + (usb || "") + "（只读连接：发送 INFO / GET / SEQ，不下发 SET）");
+      logLine("// 已打开串口 " + (usb || "") + "（只读连接：发送 INFO / GET，不下发 SET）");
       // 连接时只读取设备状态，不下发 SET，避免覆盖板上调好的参数。
       send("INFO");
       send("GET");
-      send("SEQ");
       updateStats();
       readLoop(port);
     } catch (err) {
@@ -1023,7 +712,6 @@
     state.disconnecting = true;
     state.reading = false;
     clearAllParamTimers();
-    state.pendingSeqSends = [];
     state.outstandingCmds = [];
     try { if (state.reader) await state.reader.cancel(); } catch (_) {}
     try { if (state.writer) state.writer.releaseLock(); } catch (_) {}
@@ -1095,16 +783,7 @@
     }
     if (raw.startsWith("ERR")) {
       logLine("< " + raw, "err");
-      const failed = state.outstandingCmds.length > 0 ? state.outstandingCmds.shift() : null;
-      // Only firmware sequence errors (bad sequence / over-long line) belong to SET SEQ.
-      const seqErrorReason = /^ERR\s+(?:bad sequence|line too long)\b/i.test(raw);
-      const failedIsSeq = !failed || /^SET SEQ(?:\s|$)/i.test(failed.cmd || "");
-      if (seqErrorReason && failedIsSeq && state.pendingSeqSends.length > 0) {
-        state.pendingSeqSends.shift();
-        state.seqDirty = true;
-        updateSeqDirtyUI();
-        logLine("! 序列下发被拒绝，保留未下发修改", "err");
-      }
+      if (state.outstandingCmds.length > 0) state.outstandingCmds.shift();
       return;
     }
     logLine("< " + raw);
@@ -1133,7 +812,6 @@
     if (!body) return;
     if (body === "PONG") return;
     if (body.startsWith("ECG-Gen")) { parseInfo(body); return; }
-    if (body.startsWith("seq=")) { parseSeqReply(body); return; }
     if (body.startsWith("commands:")) return;
     if (body.startsWith("key=")) return;
     if (/^ui(?:\s|$)/.test(body)) { state.ui = parseKv(body); return; }
@@ -1199,104 +877,7 @@
       const b = parseBool(kv.stream);
       if (b !== null) { state.streaming = b; changed = true; }
     }
-    if ("seqlen" in kv) {
-      const n = parseInt(kv.seqlen, 10);
-      if (Number.isFinite(n)) { state.seqLen = clamp(n, 1, SEQ_MAX); changed = true; }
-    }
     if (changed) updateStats();
-    return true;
-  }
-
-  function parseSeqReply(body) {
-    let s = String(body == null ? "" : body).trim();
-    if (s.startsWith("OK")) s = s.slice(2).trim();
-    if (s.startsWith("seq=")) s = s.slice(4);
-    const slots = parseSeqSlots(s);
-    if (!slots) {
-      logLine("! 无法解析设备序列回复: " + body, "err");
-      return false;
-    }
-    const canon = wireFromSlots(slots);
-    const hadPending = state.pendingSeqSends.length > 0;
-    let expected = null;
-    if (hadPending) expected = state.pendingSeqSends.shift();
-    const currentCanon = wireFromSlots(state.seq);
-    const oldDirty = state.seqDirty;
-    state.deviceSeq = canon;
-
-    if (!hadPending) {
-      // AUTHORITATIVE (initial / external / manual SEQ) reply: editor mirrors device.
-      setSeqFromSlots(slots);
-      state.seqDirty = false;
-      updateSeqUI(true);
-      if (oldDirty) logLine("// 已用设备返回的序列覆盖本地未下发修改", "note");
-      return true;
-    }
-    if (currentCanon === canon) {
-      state.seqDirty = false;
-      updateSeqUI(false);
-      return true;
-    }
-    if (currentCanon === expected) {
-      setSeqFromSlots(slots);
-      state.seqDirty = false;
-      updateSeqUI(true);
-      return true;
-    }
-    // Newer local edits made while the send was in flight: keep them, stay dirty.
-    state.seqDirty = true;
-    updateSeqUI(false);
-    logLine("// 设备已确认序列，但编辑器有更新的修改尚未下发", "note");
-    return true;
-  }
-
-  // ---------------- sequence actions ----------------
-  function sendSeqCommand(canonical) {
-    if (!isConnected()) return false;
-    const parsed = parseSeqSlots(canonical);
-    const canon = parsed ? wireFromSlots(parsed) : wireFromSlots(state.seq);
-    state.pendingSeqSends.push(canon);
-    state.seqDirty = true;
-    updateSeqDirtyUI();
-    send("SET SEQ " + canon).then((ok) => {
-      if (!ok) {
-        const idx = state.pendingSeqSends.lastIndexOf(canon);
-        if (idx >= 0) state.pendingSeqSends.splice(idx, 1);
-        state.seqDirty = true;
-        updateSeqDirtyUI();
-        logLine("! 序列未发出，保留未下发修改", "err");
-      }
-    });
-    return true;
-  }
-
-  function writeSeqOnly() {
-    const canon = wireFromSlots(state.seq);
-    if (!isConnected()) {
-      state.seqDirty = true;
-      updateSeqUI(false);
-      logLine("// 未连接：序列仅保存在本地页面，未下发（保持未下发修改标记）", "note");
-      return false;
-    }
-    logLine("// 仅写入序列 SET SEQ " + canon, "note");
-    return sendSeqCommand(canon);
-  }
-
-  function writeSeqAndPlay() {
-    const canon = wireFromSlots(state.seq);
-    if (!isConnected()) {
-      state.rhythm = "custom";
-      state.seqDirty = true;
-      updateStats();
-      updateSeqUI(false);
-      logLine("// 未连接：仅本地预览自定义节律，序列未下发（保持未下发修改标记）", "note");
-      return false;
-    }
-    logLine("// 写入序列并播放自定义", "note");
-    sendSeqCommand(canon);
-    state.rhythm = "custom";
-    updateStats();
-    send("SET RHYTHM custom");
     return true;
   }
 
@@ -1306,9 +887,9 @@
       logLine("! 未连接：无法读取设备状态", "err");
       return false;
     }
-    logLine("// 读取设备状态 (GET + SEQ)", "note");
+    logLine("// 读取设备状态 (INFO + GET)", "note");
+    send("INFO");
     send("GET");
-    send("SEQ");
     return true;
   }
 
@@ -1330,13 +911,6 @@
       "SET STREAM " + (state.streaming ? "1" : "0"),
     ];
     for (const c of cmds) send(c);
-    if (state.rhythm === "custom") {
-      const canon = wireFromSlots(state.seq);
-      logLine("// 自定义节律：同时下发序列 SET SEQ " + canon, "note");
-      sendSeqCommand(canon);
-    } else if (state.seqDirty) {
-      logLine("// 当前节律非 custom：序列的未下发修改保留在编辑器中，未发送 SET SEQ", "note");
-    }
     return true;
   }
 
@@ -1629,108 +1203,6 @@
     }
   }
 
-  // ---------------- sequence editor events ----------------
-  function commitSlotMs(input) {
-    const idx = parseInt(input.dataset.index, 10);
-    if (!Number.isInteger(idx) || idx < 0 || idx >= state.seq.length) return;
-    const raw = String(input.value).trim();
-    const parsed = raw === "" ? NaN : Number(raw);
-    if (!Number.isFinite(parsed)) {
-      input.value = String(state.seq[idx].ms); // invalid/empty: revert
-      return;
-    }
-    const ms = clamp(Math.round(parsed), SEQ_MIN_MS, SEQ_MAX_MS);
-    input.value = String(ms);
-    if (ms !== state.seq[idx].ms) {
-      state.seq[idx].ms = ms;
-      state.seqDirty = true;
-      updateSeqUI(false);
-    }
-  }
-
-  els.seqList.addEventListener("keydown", (e) => {
-    const t = e.target;
-    if (e.key !== "Enter" || !t || !t.classList || !t.classList.contains("slot-ms")) return;
-    e.preventDefault();
-    commitSlotMs(t);
-    t._skipChange = true;
-    t.blur();
-    t._skipChange = false;
-  });
-
-  els.seqList.addEventListener("change", (e) => {
-    const t = e.target;
-    if (!t || !t.classList || !t.classList.contains("slot-ms")) return;
-    if (t._skipChange) return;
-    commitSlotMs(t);
-  });
-
-  els.seqList.addEventListener("click", (e) => {
-    const btn = e.target && e.target.closest ? e.target.closest("button") : null;
-    if (!btn || btn.disabled || !els.seqList.contains(btn)) return;
-    const idx = parseInt(btn.dataset.index, 10);
-    const action = btn.dataset.action;
-    if (!Number.isInteger(idx) || idx < 0 || idx >= state.seq.length) return;
-    const focusWasInList = els.seqList.contains(document.activeElement);
-    let focusTarget = null;
-    if (action === "tpl") {
-      const tpl = btn.dataset.tpl;
-      if (!hasOwn(TPL_LABELS, tpl) || state.seq[idx].tpl === tpl) return;
-      state.seq[idx].tpl = tpl;
-      focusTarget = { index: idx, action: "tpl", tpl };
-    } else if (action === "up") {
-      if (idx <= 0) return;
-      const tmp = state.seq[idx - 1];
-      state.seq[idx - 1] = state.seq[idx];
-      state.seq[idx] = tmp;
-      focusTarget = { index: idx - 1, action: "up" };
-    } else if (action === "down") {
-      if (idx >= state.seq.length - 1) return;
-      const tmp = state.seq[idx + 1];
-      state.seq[idx + 1] = state.seq[idx];
-      state.seq[idx] = tmp;
-      focusTarget = { index: idx + 1, action: "down" };
-    } else if (action === "dup") {
-      if (state.seq.length >= SEQ_MAX) return;
-      state.seq.splice(idx + 1, 0, { tpl: state.seq[idx].tpl, ms: state.seq[idx].ms });
-      focusTarget = { index: idx + 1, action: "dup" };
-    } else if (action === "del") {
-      if (state.seq.length <= 1) return;
-      state.seq.splice(idx, 1);
-      focusTarget = { index: Math.min(idx, state.seq.length - 1), action: "del" };
-    } else {
-      return;
-    }
-    state.seqDirty = true;
-    updateSeqUI(true);
-    if (focusWasInList) restoreSeqFocus(focusTarget);
-  });
-
-  els.btnAddSlot.addEventListener("click", () => {
-    if (state.seq.length >= SEQ_MAX) return;
-    const hadFocus = document.activeElement === els.btnAddSlot || els.seqList.contains(document.activeElement);
-    state.seq.push({ tpl: "N", ms: 800 });
-    state.seqDirty = true;
-    updateSeqUI(true);
-    if (hadFocus) {
-      if (!tryFocusAddButton()) restoreSeqFocus({ index: state.seq.length - 1, action: "del" });
-    }
-  });
-
-  els.seqPresets.addEventListener("click", (e) => {
-    const btn = e.target && e.target.closest ? e.target.closest("button[data-seq]") : null;
-    if (!btn || !els.seqPresets.contains(btn)) return;
-    const slots = parseSeqSlots(btn.dataset.seq);
-    if (!slots) return;
-    state.seq = slots;
-    state.seqDirty = true;
-    updateSeqUI(true);
-    logLine("// 已载入测试序列（尚未下发）：" + btn.dataset.seq, "note");
-  });
-
-  els.btnWriteSeq.addEventListener("click", writeSeqOnly);
-  els.btnWritePlaySeq.addEventListener("click", writeSeqAndPlay);
-
   // ---------------- other UI events ----------------
   els.btnConnect.addEventListener("click", () => {
     if (state.connected) disconnect(); else connect();
@@ -1744,13 +1216,7 @@
     }
     state.rhythm = key;
     updateStats();
-    if (!isConnected()) {
-      if (key === "custom") logLine("// 未连接：仅本地预览自定义节律，未下发", "note");
-      return;
-    }
-    if (key === "custom" && state.seqDirty) {
-      logLine("// 注意：序列有未下发修改；按编辑器序列播放请用「写入并播放自定义」", "note");
-    }
+    if (!isConnected()) return;
     send("SET RHYTHM " + key);
   });
 
@@ -1799,7 +1265,6 @@
 
   els.log.textContent = "// 命令日志\n";
   updateStats();
-  updateSeqUI(true);
   renderDeviceInfo();
   requestAnimationFrame(drawLoop);
 
@@ -1808,17 +1273,8 @@
     window.__ecgDebug = {
       pushSample, clearWave, state, updateStats,
       handleLine, routeOk, send,
-      applyPreset, seqToWire: (slots) => wireFromSlots(Array.isArray(slots) ? slots : state.seq),
-      parseSeqSlots, parseSeqReply, parseGet, parseInfo,
-      effectiveCi, isClipping, pushAllParams, readDeviceState, writeSeqOnly, writeSeqAndPlay,
-      updateSeqUI, sendSeqCommand,
-      setSeq: (slots) => {
-        const p = typeof slots === "string" ? parseSeqSlots(slots) : parseSeqSlots(wireFromSlots(slots));
-        if (!p) return false;
-        state.seq = p;
-        updateSeqUI(true);
-        return true;
-      },
+      applyPreset, parseGet, parseInfo,
+      effectiveCi, isClipping, pushAllParams, readDeviceState,
       PARAMS, PRESETS,
     };
   }

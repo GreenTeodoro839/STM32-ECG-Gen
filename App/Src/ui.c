@@ -22,18 +22,18 @@
  * Rows 1..7 (y 16..127) are the waveform area.  x=0..25 is a fixed voltage
  * scale column; x=26..239 is a static, benchtop-signal-generator style
  * one-cycle schematic of the current signal: one complete beat (normal, vt,
- * lbbb, rbbb), one fixed N/V pattern cycle (bigeminy, trigeminy, couplet,
- * afib) or one complete custom-sequence cycle is laid out across the width
- * independent of HR, evaluated from the real ecg_templates[] samples and
- * current engine settings (amp/bias/hum/sequence/running) with 8 sub-samples
- * per pixel column.  The vertical axis is the real PA4 voltage (0..3.3 V,
- * hard-clipped at the rails); when HUM > 0 a fixed 18-cycle sine ripple with
- * the exact HUM Vpp is added across the width so it stays a visible wave,
- * not a solid block.  The preview is painted once over several EcgUi_Task()
- * calls within the byte budget.  When it is complete (WAVE_ST_DONE) no
- * further waveform SPI traffic happens until a schematic-relevant setting
- * changes (rhythm/amp/bias/hum/running/custom sequence) or the user returns
- * from the help page, which resets it to WAVE_ST_SCALE_CLEAR.  HR and CI
+ * lbbb, rbbb) or one fixed N/V pattern cycle (bigeminy, trigeminy, couplet,
+ * afib) is laid out across the width independent of HR, evaluated from the
+ * real ecg_templates[] samples and current engine settings
+ * (amp/bias/hum/running) with 8 sub-samples per pixel column.  The vertical
+ * axis is the real PA4 voltage (0..3.3 V, hard-clipped at the rails); when
+ * HUM > 0 a fixed 18-cycle sine ripple with the exact HUM Vpp is added
+ * across the width so it stays a visible wave, not a solid block.  The
+ * preview is painted once over several EcgUi_Task() calls within the byte
+ * budget.  When it is complete (WAVE_ST_DONE) no further waveform SPI
+ * traffic happens until a schematic-relevant setting changes
+ * (rhythm/amp/bias/hum/running) or the user returns from the help page,
+ * which resets it to WAVE_ST_SCALE_CLEAR.  HR and CI
  * changes only redraw text/7-seg and the heartbeat period.  The engine
  * display tap is left alone (its ring drops new samples when full,
  * harmlessly).
@@ -163,9 +163,6 @@ typedef struct {
     float    ci;
     uint8_t  rhythm;
     uint8_t  running;
-    uint8_t  seqlen;
-    uint8_t  tpl[ECG_SEQ_MAX];
-    float    rr[ECG_SEQ_MAX];
 } ui_snapshot_t;
 
 static ui_snapshot_t s_snap;
@@ -388,32 +385,6 @@ static void want_utf8_right(uint8_t r, const char *s, uint16_t fg, uint16_t bg)
 }
 
 /* ----------------------------------------------------------------- formatting */
-/* Mean bpm of the custom sequence, computed like the 7-segment display. */
-static uint32_t ui_custom_mean_bpm(void)
-{
-    uint8_t len = EcgEngine_GetSeqLen();
-    uint32_t sum = 0u;
-    uint32_t mean = 0u;
-    uint8_t i;
-
-    if (len < 1u) len = 1u;
-    if (len > (uint8_t)ECG_SEQ_MAX) len = (uint8_t)ECG_SEQ_MAX;
-    for (i = 0u; i < len; i++) {
-        ecg_tpl_id_t tpl = ECG_TPL_NORMAL;
-        float rr = 0.0f;
-        int ms;
-        EcgEngine_GetSeqSlot(i, &tpl, &rr);
-        ms = (int)(rr + 0.5f);
-        if (ms < 1) ms = 1;
-        sum += (uint32_t)ms;
-    }
-    if (sum > 0u) {
-        mean = (60000u * (uint32_t)len + sum / 2u) / sum;
-    }
-    if (mean > 999u) mean = 999u;
-    return mean;
-}
-
 /* Format volts as "<x.xx> <unit>" using integer centi-volts. */
 static void ui_fmt_volts(char *out, size_t n, float v, const char *unit)
 {
@@ -422,10 +393,10 @@ static void ui_fmt_volts(char *out, size_t n, float v, const char *unit)
     (void)snprintf(out, n, "%d.%02d %s", cv / 100, cv % 100, unit);
 }
 
-static const char *const s_rhythm_names[9] = {
+static const char *const s_rhythm_names[ECG_RHYTHM_COUNT] = {
     UI_STR_RHYTHM_1, UI_STR_RHYTHM_2, UI_STR_RHYTHM_3,
     UI_STR_RHYTHM_4, UI_STR_RHYTHM_5, UI_STR_RHYTHM_6,
-    UI_STR_RHYTHM_7, UI_STR_RHYTHM_8, UI_STR_RHYTHM_9
+    UI_STR_RHYTHM_7, UI_STR_RHYTHM_8
 };
 
 /* ----------------------------------------------------------------- desired rows */
@@ -450,7 +421,6 @@ static void ui_build_main(uint32_t now)
     uint8_t running;
     uint8_t clip;
     uint8_t rhythm_idx;
-    uint8_t is_custom;
     uint32_t elapsed;
     uint32_t filled;
     ecg_rhythm_t rhythm;
@@ -458,7 +428,6 @@ static void ui_build_main(uint32_t now)
     running = EcgEngine_IsRunning();
     clip = EcgUi_IsClipping();
     rhythm = EcgEngine_GetRhythm();
-    is_custom = (uint8_t)(rhythm == ECG_RHYTHM_CUSTOM);
     rhythm_idx = (uint8_t)rhythm;
     if (rhythm_idx >= (uint8_t)ECG_RHYTHM_COUNT) rhythm_idx = 0u;
 
@@ -494,16 +463,9 @@ static void ui_build_main(uint32_t now)
             break;
         case 1u:
             label_str = UI_STR_LABEL_HR;
-            if (is_custom) {
-                (void)snprintf(buf, sizeof(buf), "%s %u",
-                               UI_STR_SEQ_MEAN,
-                               (unsigned)ui_custom_mean_bpm());
-                val_fg = COL_MUTED;
-            } else {
-                (void)snprintf(buf, sizeof(buf), "%d %s",
-                               (int)(EcgEngine_GetHeartRate() + 0.5f),
-                               UI_STR_UNIT_BPM);
-            }
+            (void)snprintf(buf, sizeof(buf), "%d %s",
+                           (int)(EcgEngine_GetHeartRate() + 0.5f),
+                           UI_STR_UNIT_BPM);
             break;
         case 2u:
             label_str = UI_STR_LABEL_AMP;
@@ -529,11 +491,7 @@ static void ui_build_main(uint32_t now)
                 (void)snprintf(ebuf, sizeof(ebuf), " %s_ %s", s_edit_buf, unit);
                 want_utf8_right(r, ebuf, COL_INPUT_FG, COL_INPUT_BG);
             } else {
-                /* A muted value (the custom-rhythm HR mean, derived from the
-                 * sequence) stays muted on the selected row as well. */
-                want_utf8_right(r, buf,
-                                (val_fg == COL_MUTED) ? COL_MUTED : COL_SEL_FG,
-                                COL_SEL_BG);
+                want_utf8_right(r, buf, COL_SEL_FG, COL_SEL_BG);
             }
         } else {
             want_utf8_at(r, 1, label_str, COL_LABEL, COL_BG);
@@ -575,8 +533,6 @@ static void ui_build_main(uint32_t now)
     } else {
         if (s_sel == 0u) {
             line = UI_STR_HINT_RHYTHM;
-        } else if (s_sel == 1u && is_custom) {
-            line = UI_STR_HINT_CUSTOM_HR;
         } else {
             line = UI_STR_HINT_NUM;
         }
@@ -584,8 +540,7 @@ static void ui_build_main(uint32_t now)
     }
     /* Row 13: left prompt/hint, right-aligned schematic tag
      * (UI_STR_PREVIEW_TAG).  Indent the prompt by one column like rows
-     * 8..12; if the longest prompt (custom-HR hint) plus the tag does not
-     * fit, start at column 0. */
+     * 8..12; if the prompt plus the tag does not fit, start at column 0. */
     lw = ui_utf8_width(line);
     ww = ui_utf8_width(UI_STR_PREVIEW_TAG);
     left_col = 1;
@@ -607,8 +562,6 @@ static void ui_build_main(uint32_t now)
 /* ----------------------------------------------------------------- engine snapshot */
 static void ui_read_snapshot(ui_snapshot_t *s)
 {
-    uint8_t i, len;
-
     memset(s, 0, sizeof(*s));
     s->amp = EcgEngine_GetAmplitude();
     s->bias = EcgEngine_GetBias();
@@ -617,16 +570,6 @@ static void ui_read_snapshot(ui_snapshot_t *s)
     s->ci = EcgEngine_GetCouplingMs();
     s->rhythm = (uint8_t)EcgEngine_GetRhythm();
     s->running = EcgEngine_IsRunning();
-    len = EcgEngine_GetSeqLen();
-    s->seqlen = len;
-    if (len > (uint8_t)ECG_SEQ_MAX) len = (uint8_t)ECG_SEQ_MAX;
-    for (i = 0u; i < len; i++) {
-        ecg_tpl_id_t tpl = ECG_TPL_NORMAL;
-        float rr = 0.0f;
-        EcgEngine_GetSeqSlot(i, &tpl, &rr);
-        s->tpl[i] = (uint8_t)tpl;
-        s->rr[i] = rr;
-    }
 }
 
 /* 1 when a field that affects the static schematic differs between the two
@@ -635,17 +578,9 @@ static void ui_read_snapshot(ui_snapshot_t *s)
 static uint8_t ui_snapshot_wave_differs(const ui_snapshot_t *a,
                                         const ui_snapshot_t *b)
 {
-    uint8_t i;
-
-    if (a->amp != b->amp || a->bias != b->bias || a->hum != b->hum ||
-        a->rhythm != b->rhythm || a->running != b->running ||
-        a->seqlen != b->seqlen) {
-        return 1u;
-    }
-    for (i = 0u; i < (uint8_t)ECG_SEQ_MAX; i++) {
-        if (a->tpl[i] != b->tpl[i] || a->rr[i] != b->rr[i]) return 1u;
-    }
-    return 0u;
+    return (uint8_t)(a->amp != b->amp || a->bias != b->bias ||
+                     a->hum != b->hum || a->rhythm != b->rhythm ||
+                     a->running != b->running);
 }
 
 /* ----------------------------------------------------------------- editing */
@@ -664,7 +599,6 @@ static void ui_input_char(char ch)
     uint8_t frac;
 
     if (s_sel < 1u || s_sel > 4u) return;
-    if (s_sel == 1u && EcgEngine_GetRhythm() == ECG_RHYTHM_CUSTOM) return;
 
     if (s_sel == 1u) {
         /* HR: digits only, max 3 digits. */
@@ -778,10 +712,8 @@ static void ui_confirm_edit(void)
         return;
     }
     if (s_sel == 1u) {
-        if (EcgEngine_GetRhythm() != ECG_RHYTHM_CUSTOM) {
-            int bpm = ui_parse_int(s_edit_buf);
-            EcgEngine_SetHeartRate((float)bpm);
-        }
+        int bpm = ui_parse_int(s_edit_buf);
+        EcgEngine_SetHeartRate((float)bpm);
     } else {
         int centi = ui_parse_centi(s_edit_buf);
         float v = (float)centi / 100.0f;
@@ -818,9 +750,7 @@ static void ui_step_key(int dir)
     if (s_editing) ui_cancel_edit();
 
     if (s_sel == 1u) {
-        int bpm;
-        if (EcgEngine_GetRhythm() == ECG_RHYTHM_CUSTOM) return;
-        bpm = (int)(EcgEngine_GetHeartRate() + 0.5f) + dir;
+        int bpm = (int)(EcgEngine_GetHeartRate() + 0.5f) + dir;
         if (bpm < (int)ECG_HR_MIN_BPM) bpm = (int)ECG_HR_MIN_BPM;
         if (bpm > (int)ECG_HR_MAX_BPM) bpm = (int)ECG_HR_MAX_BPM;
         EcgEngine_SetHeartRate((float)bpm);
@@ -939,7 +869,7 @@ static void ui_action(uint8_t key)
         d = ui_key_digit(key);
         if (d >= 0) {
             if (s_sel == 0u) {
-                if (d >= 1 && d <= 9) {
+                if (d >= 1 && d <= (int)ECG_RHYTHM_COUNT) {
                     EcgEngine_SetRhythm((ecg_rhythm_t)(d - 1));
                     s_text_dirty = 1u;
                 }
@@ -953,8 +883,6 @@ static void ui_action(uint8_t key)
 
 static void ui_restore_defaults(void)
 {
-    uint8_t i;
-
     /* Same values EcgEngine_Init() installs as power-on defaults. */
     EcgEngine_SetAmplitude(ECG_AMP_DEFAULT_VPP);
     EcgEngine_SetBias(ECG_BIAS_DEFAULT_V);
@@ -962,12 +890,6 @@ static void ui_restore_defaults(void)
     EcgEngine_SetHeartRate(ECG_HR_DEFAULT_BPM);
     EcgEngine_SetCouplingMs(ECG_CI_DEFAULT_MS);
     EcgEngine_SetRhythm(ECG_RHYTHM_NORMAL);
-    for (i = 0u; i < (uint8_t)ECG_SEQ_MAX; i++) {
-        EcgEngine_SetSeqSlot(i, ECG_TPL_NORMAL, 800.0f);
-    }
-    EcgEngine_SetSeqSlot(2u, ECG_TPL_PVC, 400.0f);
-    EcgEngine_SetSeqSlot(3u, ECG_TPL_NORMAL, 1250.0f);
-    EcgEngine_SetSeqLen(4u);
     EcgEngine_SetRunning(1u);
     EcgEngine_SetStreaming(1u);
 
@@ -1367,7 +1289,6 @@ static void wave_prepare(void)
 {
     int16_t mn = 32767;
     int16_t mx = -32768;
-    uint8_t i;
 
     s_wave_running = EcgEngine_IsRunning();
     s_wave_amp = EcgEngine_GetAmplitude();
@@ -1425,45 +1346,6 @@ static void wave_prepare(void)
     case ECG_RHYTHM_RBBB:
         wave_schedule_single(ECG_TPL_RBBB, &mn, &mx);
         break;
-    case ECG_RHYTHM_CUSTOM: {
-        uint8_t len = EcgEngine_GetSeqLen();
-        ecg_tpl_id_t tpl0 = ECG_TPL_NORMAL;
-        if (len < 1u) len = 1u;
-        if (len > (uint8_t)ECG_SEQ_MAX) len = (uint8_t)ECG_SEQ_MAX;
-        EcgEngine_GetSeqSlot(0u, &tpl0, NULL);
-        if ((unsigned)tpl0 >= (unsigned)ECG_TPL_COUNT) tpl0 = ECG_TPL_NORMAL;
-        if (len == 1u) {
-            /* Single-slot sequence: one stretched beat like a single-beat
-             * rhythm. */
-            wave_schedule_single((uint8_t)tpl0, &mn, &mx);
-        } else {
-            /* One complete sequence cycle: beats at the real slot spacing
-             * over a window equal to the sum of all slot intervals. */
-            float t = 0.0f;
-            float total = 0.0f;
-            float rr[ECG_SEQ_MAX];
-            uint8_t tpls[ECG_SEQ_MAX];
-            for (i = 0u; i < len; i++) {
-                ecg_tpl_id_t tp = ECG_TPL_NORMAL;
-                float rr_ms = 800.0f;
-                EcgEngine_GetSeqSlot(i, &tp, &rr_ms);
-                if ((unsigned)tp >= (unsigned)ECG_TPL_COUNT) {
-                    tp = ECG_TPL_NORMAL;
-                }
-                if (rr_ms < 1.0f) rr_ms = 1.0f;
-                rr[i] = rr_ms;
-                tpls[i] = (uint8_t)tp;
-                total += rr_ms;
-                wave_range_add((uint8_t)tp, &mn, &mx);
-            }
-            s_wave_twin_ms = total;
-            for (i = 0u; i < len; i++) {
-                preview_sched_add(t, tpls[i]);
-                t += rr[i];
-            }
-        }
-        break;
-    }
     case ECG_RHYTHM_NORMAL:
     default:
         wave_schedule_single(ECG_TPL_NORMAL, &mn, &mx);
@@ -1684,11 +1566,7 @@ static uint8_t ui_hb_want(uint32_t now)
     float bpm;
 
     if (!EcgEngine_IsRunning()) return 0u;
-    if (EcgEngine_GetRhythm() == ECG_RHYTHM_CUSTOM) {
-        bpm = (float)ui_custom_mean_bpm();
-    } else {
-        bpm = EcgEngine_GetHeartRate();
-    }
+    bpm = EcgEngine_GetHeartRate();
     if (bpm < 1.0f) bpm = 1.0f;
     period = (uint32_t)(60000.0f / bpm + 0.5f);
     if (period < 1u) period = 1u;
@@ -1720,15 +1598,10 @@ static void ui_update_seg(void)
     uint16_t want = BOARD_SEG_BLANK;
 
     if (EcgEngine_IsRunning()) {
-        ecg_rhythm_t r = EcgEngine_GetRhythm();
-        if (r == ECG_RHYTHM_CUSTOM) {
-            want = (uint16_t)ui_custom_mean_bpm();
-        } else {
-            int v = (int)(EcgEngine_GetHeartRate() + 0.5f);
-            if (v < 0) v = 0;
-            if (v > 999) v = 999;
-            want = (uint16_t)v;
-        }
+        int v = (int)(EcgEngine_GetHeartRate() + 0.5f);
+        if (v < 0) v = 0;
+        if (v > 999) v = 999;
+        want = (uint16_t)v;
     }
     Board_Seg_Show(want);
 }
@@ -1989,10 +1862,6 @@ void EcgUi_Task(void)
         if (wave_dirty) {
             wave_reset();       /* schematic-relevant setting changed */
         }
-    }
-    if (s_editing && s_sel == 1u &&
-        EcgEngine_GetRhythm() == ECG_RHYTHM_CUSTOM) {
-        ui_cancel_edit();       /* custom HR cannot be edited */
     }
 
     /* 7. Draw within the budget. */

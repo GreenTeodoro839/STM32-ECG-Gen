@@ -63,7 +63,6 @@ SEL_FG = rgb565(0, 0, 0)
 INPUT_BG = rgb565(255, 196, 0)
 INPUT_FG = rgb565(0, 0, 0)
 AMBER = rgb565(255, 196, 0)
-MUTED = rgb565(130, 138, 146)
 HINT = rgb565(150, 168, 176)
 FOOT_BG = rgb565(20, 28, 36)
 FOOT_FG = rgb565(190, 220, 228)
@@ -91,16 +90,14 @@ S_LBL_AMP = "波形幅度"
 S_LBL_BIAS = "直流偏置"
 S_LBL_HUM = "工频干扰"
 S_UNIT_BPM = "次/分"
-S_SEQ_MEAN = "序列均值"
 RHYTHM_NAMES = [
     "正常窦性", "室早二联律", "室早三联律", "成对室早", "室性心动过速",
-    "心房颤动", "左束支阻滞", "右束支阻滞", "自定义序列",
+    "心房颤动", "左束支阻滞", "右束支阻滞",
 ]
 S_HOLD_RESET = "按住16恢复默认"
 S_INPUT_HINT = "15确认 12退格"
-S_HINT_RHYTHM = "按1-9直选  18减/17加切换"
+S_HINT_RHYTHM = "按1-8直选  18减/17加切换"
 S_HINT_NUM = "数字输入+15确认  18-/17+"
-S_HINT_CUSTOM_HR = "自定义序列下心率由序列决定"
 S_FOOTER = "4上 8下 12帮助 16启停/长按复位"
 S_HELP_TITLE = "按键说明 (4x4矩阵)"
 S_HELP_DIGIT = "数字"
@@ -114,9 +111,9 @@ S_HELP_INDEP = "独立键: K18(左)=减 K17(右)=加"
 S_HELP_LONG = "长按K16(2秒): 恢复全部默认"
 S_HELP_FOOTER = "按任意键返回主界面"
 
-HELP_REPLY = ("OK commands: PING INFO GET LIST HELP SEQ | SET AMP <0.1..3.3 Vpp> | "
+HELP_REPLY = ("OK commands: PING INFO GET LIST HELP | SET AMP <0.1..3.3 Vpp> | "
               "SET BIAS <0..3.3 V> | SET HUM <0..3.3 Vpp> | SET HR <bpm> | "
-              "SET CI <150..1500 ms> | SET RHYTHM <key> | SET SEQ <T>,<ms>[,...] | "
+              "SET CI <150..1500 ms> | SET RHYTHM <key> | "
               "SET RUN <0|1> | SET STREAM <0|1>")
 
 
@@ -545,14 +542,14 @@ def check_selection(host):
 
 
 # ===========================================================================
-# 3. Rhythm row: direct digit keys, plus/minus cycling, all nine names
+# 3. Rhythm row: direct digit keys, plus/minus cycling, all eight names
 # ===========================================================================
 def check_rhythm_row(host):
     c = Chk()
     fresh(host)
     c.eq(host.state(), {"page": "main", "sel": 0, "editing": 0}, "rhythm row selected at start")
     digit_map = [(1, 0), (2, 1), (3, 2), (5, 3), (6, 4),
-                 (7, 5), (9, 6), (10, 7), (11, 8)]
+                 (7, 5), (9, 6), (10, 7)]
     for key, idx in digit_map:
         host.tap(key)
         c.eq(host.lib.shim_get_rhythm(), idx, f"KEY {key} selects rhythm index {idx}")
@@ -563,45 +560,47 @@ def check_rhythm_row(host):
              f"KEY {key} rhythm row cells")
     host.tap(6)
     c.ok("5 室性心动过速" in host.peek_row(8), f"KEY6 shows 5 室性心动过速: {host.peek_row(8)!r}")
-    host.tap(11)
-    c.ok("9 自定义序列" in host.peek_row(8), f"KEY11 shows 9 自定义序列: {host.peek_row(8)!r}")
+    host.tap(10)
+    c.ok("8 右束支阻滞" in host.peek_row(8), f"KEY10 shows 8 右束支阻滞: {host.peek_row(8)!r}")
 
-    # KEY_PLUS (18, silkscreen KEY17 '+') cycles forward with wrap
+    # KEY_PLUS (18, silkscreen KEY17 '+') cycles forward with wrap over 8 rhythms
     host.tap(1)
     c.eq(host.lib.shim_get_rhythm(), 0, "KEY1 selects normal")
     fwd = []
-    for _ in range(9):
+    for _ in range(8):
         host.tap(KEY_PLUS)
         fwd.append(host.lib.shim_get_rhythm())
         c.eq(host.peek_row(8), rhythm_row(fwd[-1]), f"row after plus -> rhythm {fwd[-1]}")
-    c.eq(fwd, [1, 2, 3, 4, 5, 6, 7, 8, 0], "KEY_PLUS(18) cycles rhythms forward and wraps")
+    c.eq(fwd, [1, 2, 3, 4, 5, 6, 7, 0], "KEY_PLUS(18) cycles 8 rhythms forward and wraps")
 
-    # KEY_MINUS (17, silkscreen KEY18 '-') cycles backward with wrap
+    # KEY_MINUS (17, silkscreen KEY18 '-') cycles backward with wrap over 8 rhythms
     host.tap(1)
     back = []
-    for _ in range(9):
+    for _ in range(8):
         host.tap(KEY_MINUS)
         back.append(host.lib.shim_get_rhythm())
         c.eq(host.peek_row(8), rhythm_row(back[-1]), f"row after minus -> rhythm {back[-1]}")
-    c.eq(back, [8, 7, 6, 5, 4, 3, 2, 1, 0], "KEY_MINUS(17) cycles rhythms backward and wraps")
+    c.eq(back, [7, 6, 5, 4, 3, 2, 1, 0], "KEY_MINUS(17) cycles 8 rhythms backward and wraps")
 
-    # digits 0 (KEY14) and '.' (KEY13) are ignored on the rhythm row
-    host.tap(11)    # custom
+    # digits 9 (KEY11), 0 (KEY14) and '.' (KEY13) are ignored on the rhythm row
+    host.tap(10)    # rhythm 8 rbbb
     before = [host.peek_row(r) for r in range(15)]
     cells_before = [host.peek_cells(r) for r in range(15)]
+    host.tap(11)
+    c.eq(host.lib.shim_get_rhythm(), 7, "KEY11 (9) ignored on rhythm row")
     host.tap(14)
-    c.eq(host.lib.shim_get_rhythm(), 8, "KEY14 (0) ignored on rhythm row")
+    c.eq(host.lib.shim_get_rhythm(), 7, "KEY14 (0) ignored on rhythm row")
     host.tap(13)
-    c.eq(host.lib.shim_get_rhythm(), 8, "KEY13 (.) ignored on rhythm row")
-    c.eq(host.state()["editing"], 0, "0 and . do not start editing on sel 0")
-    c.eq([host.peek_row(r) for r in range(15)], before, "rows unchanged by ignored 0 and .")
-    c.eq([host.peek_cells(r) for r in range(15)], cells_before, "cells unchanged by ignored 0 and .")
-    return c.result("digit keys 1..9 select rhythms 0..8 directly; KEY_PLUS/KEY_MINUS cycle with wrap; "
-                    "all nine Chinese rhythm names shown; 0 and . ignored")
+    c.eq(host.lib.shim_get_rhythm(), 7, "KEY13 (.) ignored on rhythm row")
+    c.eq(host.state()["editing"], 0, "9, 0 and . do not start editing on sel 0")
+    c.eq([host.peek_row(r) for r in range(15)], before, "rows unchanged by ignored 9, 0 and .")
+    c.eq([host.peek_cells(r) for r in range(15)], cells_before, "cells unchanged by ignored 9, 0 and .")
+    return c.result("digit keys 1..8 select rhythms 0..7 directly; KEY_PLUS/KEY_MINUS cycle 8 rhythms with wrap; "
+                    "all eight Chinese rhythm names shown; 9, 0 and . ignored")
 
 
 # ===========================================================================
-# 4. Numeric direct input on sel 1..4, clamping, cancel, custom HR
+# 4. Numeric direct input on sel 1..4, clamping, cancel, HR always editable
 # ===========================================================================
 def check_numeric_input(host):
     c = Chk()
@@ -809,50 +808,42 @@ def check_numeric_input(host):
     c.eq(host.peek_row(10), param_row(S_LBL_AMP, "3.00 Vpp"), "AMP row shows engine value after cancel")
     c.eq(int(np.count_nonzero(host.canvas() == INPUT_BG)), 0, "no amber after KEY4 cancel")
 
-    # ---- custom rhythm: HR row shows gray sequence mean, keys ignored
-    fresh(host)
-    host.tap(11)                # rhythm 9 custom
-    c.eq(host.lib.shim_get_rhythm(), 8, "KEY11 selects custom rhythm")
-    c.eq(host.peek_row(8), rhythm_row(8), "custom rhythm row 9 自定义序列")
-    c.eq(host.seg_value(), 74, "7-seg custom default sequence mean 74")
-    host.tap(8)
-    c.eq(host.state(), {"page": "main", "sel": 1, "editing": 0}, "HR row selected under custom rhythm")
-    c.eq(host.peek_row(9), param_row(S_LBL_HR, "序列均值 74"), "custom HR row 序列均值 74")
-    c.eq(host.peek_row(13), row13_text_for(S_HINT_CUSTOM_HR), "custom HR hint")
-    img = host.canvas()
-    row9 = band(img, 9)
-    c.ok(int(np.count_nonzero(row9 == MUTED)) > 30, "custom mean drawn in muted gray on selected row")
-    c.eq(int(np.count_nonzero(row9[0:16, 144:] == SEL_FG)), 0,
-         "selected custom HR value area is gray, not black ink")
-    c.ok(int(np.count_nonzero(row9 == SEL_FG)) > 20, "selected custom HR label still black ink")
-    c.ok(int(np.count_nonzero(row9 == SEL_BG)) > 3000, "selected custom HR row white bg")
-    c.eq(colors_in(row9), {SEL_BG, SEL_FG, MUTED}, "selected custom HR row colours white/black/muted")
-    host.tap(8)
-    c.eq(host.state()["sel"], 2, "moved to AMP row to inspect unselected HR row")
-    row9 = band(host.canvas(), 9)
-    c.ok(int(np.count_nonzero(row9 == MUTED)) > 30, "custom mean muted gray when unselected")
-    c.eq(colors_in(row9), {BG, LABEL, MUTED}, "unselected custom HR row colours bg/label/muted")
-    host.tap(4)
-    c.eq(host.state(), {"page": "main", "sel": 1, "editing": 0}, "back on HR row under custom")
-    c.eq(host.peek_row(13), row13_text_for(S_HINT_CUSTOM_HR), "custom HR hint again on sel 1")
-    for k in (1, 2, 3, 5, 6, 14, 13, KEY_MINUS, KEY_PLUS):
-        host.tap(k)
-        c.eq(host.state()["editing"], 0, f"KEY {k} on custom HR keeps editing 0")
-        c.approx(host.lib.shim_get_hr(), 75.0, f"KEY {k} on custom HR leaves HR engine value")
-        c.eq(host.lib.shim_get_rhythm(), 8, f"KEY {k} on custom HR leaves rhythm custom")
-        c.eq(host.peek_row(9), param_row(S_LBL_HR, "序列均值 74"), f"custom HR row after KEY {k}")
-        c.eq(int(np.count_nonzero(host.canvas() == INPUT_BG)), 0, f"no amber after KEY {k} on custom HR")
-    host.set_seq([("N", 800), ("V", 400)])
-    host.pump()
-    c.eq(host.seg_value(), 100, "custom N800,V400 mean 100 on 7-seg")
-    c.eq(host.peek_row(9), param_row(S_LBL_HR, "序列均值 100"), "custom HR row 序列均值 100")
-    host.set_seq([("N", 700), ("V", 300), ("N", 1000)])
-    host.pump()
-    c.eq(host.seg_value(), 90, "custom 700/300/1000 mean 90 on 7-seg")
-    c.eq(host.peek_row(9), param_row(S_LBL_HR, "序列均值 90"), "custom HR row 序列均值 90")
+    # ---- HR stays editable and independent for all eight built-in rhythms
+    for key, idx in ((1, 0), (2, 1), (3, 2), (5, 3),
+                     (6, 4), (7, 5), (9, 6), (10, 7)):
+        fresh(host)
+        host.tap(key)
+        c.eq(host.lib.shim_get_rhythm(), idx, f"KEY {key} selects rhythm {idx}")
+        c.eq(host.peek_row(8), rhythm_row(idx), f"rhythm row {rhythm_value(idx)}")
+        select_row(host, 1)
+        c.eq(host.state(), {"page": "main", "sel": 1, "editing": 0},
+             f"HR row selected under rhythm {idx}")
+        c.eq(host.peek_row(9), param_row(S_LBL_HR, "75 次/分"),
+             f"HR row shows 75 次/分 under rhythm {idx}")
+        c.eq(host.peek_row(13), row13_text_for(S_HINT_NUM),
+             f"HR idle hint + 示意 under rhythm {idx}")
+        c.eq(colors_in(band(host.canvas(), 9)), {SEL_BG, SEL_FG},
+             f"selected HR row normal white/black under rhythm {idx}")
+        host.tap(1)
+        host.tap(2)
+        host.tap(14)
+        c.eq(host.state()["editing"], 1, f"HR digit starts editing under rhythm {idx}")
+        c.eq(host.peek_row(9), edit_row(S_LBL_HR, "120", S_UNIT_BPM),
+             f"HR draft 120_ under rhythm {idx}")
+        host.tap(15)
+        c.eq(host.state()["editing"], 0, f"HR confirm exits editing under rhythm {idx}")
+        c.approx(host.lib.shim_get_hr(), 120.0, f"engine HR 120 under rhythm {idx}")
+        c.eq(host.lib.shim_get_rhythm(), idx, f"rhythm unchanged by HR confirm under rhythm {idx}")
+        c.eq(host.peek_row(9), param_row(S_LBL_HR, "120 次/分"),
+             f"HR row 120 次/分 under rhythm {idx}")
+        c.eq(host.seg_value(), 120, f"7-seg 120 under rhythm {idx}")
+        host.tap(KEY_PLUS)
+        c.approx(host.lib.shim_get_hr(), 121.0, f"KEY_PLUS steps HR under rhythm {idx}")
+        c.eq(host.peek_row(9), param_row(S_LBL_HR, "121 次/分"),
+             f"HR row 121 次/分 after plus under rhythm {idx}")
     return c.result("direct numeric input HR/AMP/BIAS/HUM with amber box, dot/decimal/max-length rules, "
                     "clamping, backspace, row-switch cancel, editing hints 15-300/0.1-3.3/0-3.3/0-3.3, "
-                    "and custom-rhythm gray 序列均值 matched to the 7-seg")
+                    "and HR always editable/stepped under all 8 rhythms")
 
 
 # ===========================================================================
@@ -944,9 +935,9 @@ def check_independent_keys(host):
     # ---- rhythm row cycles both ways
     fresh(host)
     host.tap(KEY_MINUS)
-    c.eq(host.lib.shim_get_rhythm(), 8, "KEY_MINUS on rhythm row wraps normal -> custom(8)")
+    c.eq(host.lib.shim_get_rhythm(), 7, "KEY_MINUS on rhythm row wraps normal -> rbbb(7)")
     host.tap(KEY_PLUS)
-    c.eq(host.lib.shim_get_rhythm(), 0, "KEY_PLUS on rhythm row wraps custom -> normal")
+    c.eq(host.lib.shim_get_rhythm(), 0, "KEY_PLUS on rhythm row wraps rbbb -> normal")
     host.tap(KEY_PLUS)
     c.eq(host.lib.shim_get_rhythm(), 1, "KEY_PLUS on rhythm row -> bigeminy")
     host.tap(KEY_MINUS)
@@ -1235,17 +1226,15 @@ def check_key16_output_longpress(host):
     c.eq(host.peek_row(13), row13_text_for(S_HINT_RHYTHM), "row 13 idle after release")
 
     # ---- long press from non-default settings with open draft, output off
-    host.configure(rhythm="lbbb", hr=133.0, amp=1.25, hum=0.45, ci=650.0,
+    host.configure(rhythm="rbbb", hr=133.0, amp=1.25, hum=0.45, ci=650.0,
                    bias=2.6, stream=0)
-    host.set_seq([("R", 500), ("L", 610), ("V", 720)])
-    host.lib.shim_set_rhythm(8)
     host.lib.shim_set_running(0)
     host.ui_init()
     host.pump()
     c.eq(host.lib.shim_is_running(), 0, "non-default: output off")
     c.eq(host.lib.shim_is_streaming(), 0, "non-default: streaming off")
     c.approx(host.lib.shim_get_amp(), 1.25, "non-default: amp 1.25")
-    c.eq(host.lib.shim_get_rhythm(), 8, "non-default: rhythm custom")
+    c.eq(host.lib.shim_get_rhythm(), 7, "non-default: rhythm rbbb")
     c.eq(host.seg_value(), SEG_BLANK, "non-default: 7-seg blank while off")
     host.tap(8)
     host.tap(8)                 # sel 0 -> 1 -> 2 (AMP)
@@ -1261,7 +1250,7 @@ def check_key16_output_longpress(host):
     host.set_time(11999)
     host.ui_task()
     c.approx(host.lib.shim_get_amp(), 1.25, "no reset before 2000 ms")
-    c.eq(host.lib.shim_get_rhythm(), 8, "rhythm still custom at 1999 ms")
+    c.eq(host.lib.shim_get_rhythm(), 7, "rhythm still rbbb at 1999 ms")
     c.eq(host.state()["editing"], 1, "draft still open at 1999 ms")
     c.eq(host.peek_row(13), row13_text_for(S_HOLD_RESET + " [### ]"), "progress [### ] at 1999 ms")
     host.set_time(12000)
@@ -1273,9 +1262,6 @@ def check_key16_output_longpress(host):
     c.approx(host.lib.shim_get_hr(), 75.0, "restore HR 75")
     c.approx(host.lib.shim_get_ci(), 400.0, "restore CI 400")
     c.eq(host.lib.shim_get_rhythm(), 0, "restore rhythm normal")
-    c.eq(host.get_seq(), [("normal", 800.0), ("normal", 800.0), ("pvc", 400.0), ("normal", 1250.0)],
-         "restore default custom sequence")
-    c.eq(host.lib.shim_get_seq_len(), 4, "restore sequence length 4")
     c.eq(host.lib.shim_is_running(), 1, "restore running 1 (on)")
     c.eq(host.lib.shim_is_streaming(), 1, "restore streaming 1")
     c.eq(host.seg_value(), 75, "restore 7-seg 75")
@@ -1314,7 +1300,7 @@ def check_key16_output_longpress(host):
     c.approx(host.lib.shim_get_amp(), 1.5, "protocol KEY 16 tap does not long-press reset")
     c.eq(host.peek_row(10), param_row(S_LBL_AMP, "1.50 Vpp"), "AMP row still 1.50 after time advance")
     return c.result("KEY16 press does not toggle, short release toggles; hold >= 2000 ms shows amber "
-                    "progress bar and restores all defaults (incl. sequence/stream/run, exits editing); "
+                    "progress bar and restores all defaults (incl. stream/run, exits editing); "
                     "release after fire does not toggle; protocol KEY 16 tap toggles")
 
 
@@ -1358,7 +1344,7 @@ def check_help_page(host):
         fresh(host)
         before = (host.lib.shim_is_running(), host.lib.shim_get_amp(), host.lib.shim_get_bias(),
                   host.lib.shim_get_hum(), host.lib.shim_get_hr(), host.lib.shim_get_ci(),
-                  host.lib.shim_get_rhythm(), tuple(host.get_seq()))
+                  host.lib.shim_get_rhythm())
         host.set_time(2000)
         host.tap(12)
         c.eq(host.state()["page"], "help", f"help opened before key {key}")
@@ -1372,7 +1358,7 @@ def check_help_page(host):
         c.eq(host.state()["page"], "main", f"key {key} release does not re-open help/change page")
         after = (host.lib.shim_is_running(), host.lib.shim_get_amp(), host.lib.shim_get_bias(),
                  host.lib.shim_get_hum(), host.lib.shim_get_hr(), host.lib.shim_get_ci(),
-                 host.lib.shim_get_rhythm(), tuple(host.get_seq()))
+                 host.lib.shim_get_rhythm())
         c.eq(after, before, f"key {key} on help has no engine/output side effect")
         c.ok(not host.busy(), f"main page fully redrawn after key {key} closes help")
 
@@ -1491,7 +1477,7 @@ def check_clip_header_seg_usb(host):
     host.lib.shim_set_running(1)
     host.pump()
 
-    # ---- 7-segment: HR, custom mean, blank while off
+    # ---- 7-segment: HR always shown, blank while off
     fresh(host)
     c.eq(host.seg_value(), 75, "7-seg default HR 75")
     select_row(host, 1)
@@ -1501,14 +1487,6 @@ def check_clip_header_seg_usb(host):
         host.tap(k)
     host.tap(15)
     c.eq(host.seg_value(), 120, "7-seg follows typed HR 120")
-    fresh(host)
-    host.tap(11)
-    c.eq(host.seg_value(), 74, "7-seg shows custom default mean 74")
-    host.set_seq([("N", 800), ("V", 400)])
-    host.pump()
-    c.eq(host.seg_value(), 100, "7-seg custom N800,V400 mean 100")
-    select_row(host, 1)
-    c.eq(host.peek_row(9), param_row(S_LBL_HR, "序列均值 100"), "LCD custom mean matches 7-seg (100)")
     host.lib.shim_set_running(0)
     host.pump()
     c.eq(host.seg_value(), SEG_BLANK, "7-seg blank while output off")
@@ -1517,10 +1495,11 @@ def check_clip_header_seg_usb(host):
     c.eq(host.seg_value(), SEG_BLANK, "7-seg stays blank while off")
     host.lib.shim_set_running(1)
     host.pump()
-    c.eq(host.seg_value(), 100, "7-seg returns to custom mean 100 when on")
-    host.lib.shim_set_rhythm(0)
+    c.eq(host.seg_value(), 88, "7-seg returns to HR 88 when on")
+    host.lib.shim_set_rhythm(7)
     host.pump()
-    c.eq(host.seg_value(), 88, "7-seg shows HR 88 on normal rhythm")
+    c.eq(host.seg_value(), 88, "7-seg shows HR 88 on rbbb rhythm")
+    c.eq(host.peek_row(8), rhythm_row(7), "LCD rhythm row rbbb after external rhythm change")
     c.eq(host.peek_row(9), param_row(S_LBL_HR, "88 次/分"), "LCD HR row 88 after external rhythm/hr change")
 
     # ---- external shim_set_* changes update LCD rows and 7-seg
@@ -1553,12 +1532,6 @@ def check_clip_header_seg_usb(host):
     host.pump()
     c.eq(host.peek_row(0), header_row(True, True), "header OUT ON after external running 1")
     c.eq(host.seg_value(), 90, "7-seg back to HR 90")
-    host.set_seq([("L", 600), ("R", 700), ("V", 500)])
-    L.shim_set_rhythm(8)
-    host.pump()
-    c.eq(host.peek_row(8), rhythm_row(8), "rhythm row follows external custom")
-    c.eq(host.peek_row(9), param_row(S_LBL_HR, "序列均值 100"), "custom mean 100 on LCD after external seq")
-    c.eq(host.seg_value(), 100, "7-seg custom mean 100 after external seq")
 
     # ---- UI edits go straight to engine getters
     fresh(host)
@@ -1609,14 +1582,10 @@ def check_clip_header_seg_usb(host):
     c.eq(host.peek_row(11), param_row(S_LBL_BIAS, "2.00 V"), "LCD BIAS row after USB SET BIAS")
     c.ok(usb("SET HUM 0.1").startswith("OK "), "USB SET HUM 0.1 accepted")
     c.eq(host.peek_row(12), param_row(S_LBL_HUM, "0.10 Vpp"), "LCD HUM row after USB SET HUM")
-    c.eq(usb("SET SEQ N,800,V,400"), "OK seq=N,800,V,400", "USB SET SEQ N800,V400 reply")
-    c.ok(usb("SET RHYTHM custom").startswith("OK "), "USB SET RHYTHM custom accepted")
-    c.eq(host.peek_row(8), rhythm_row(8), "LCD rhythm row custom after USB SET")
-    c.eq(host.peek_row(9), param_row(S_LBL_HR, "序列均值 100"), "LCD custom mean 100 after USB SET")
-    c.eq(host.seg_value(), 100, "7-seg custom mean 100 after USB SET")
-    c.ok(usb("SET SEQ N,700,V,300,N,1000").startswith("OK "), "USB SET SEQ 3 slots accepted")
-    c.eq(host.peek_row(9), param_row(S_LBL_HR, "序列均值 90"), "LCD custom mean 90 after USB SET SEQ")
-    c.eq(host.seg_value(), 90, "7-seg custom mean 90 after USB SET SEQ")
+    c.ok(usb("SET RHYTHM rbbb").startswith("OK "), "USB SET RHYTHM rbbb accepted")
+    c.eq(host.peek_row(8), rhythm_row(7), "LCD rhythm row rbbb after USB SET")
+    c.eq(host.peek_row(9), param_row(S_LBL_HR, "120 次/分"), "LCD HR row 120 under USB rbbb")
+    c.eq(host.seg_value(), 120, "7-seg 120 under USB rbbb")
     c.ok(usb("SET RHYTHM normal").startswith("OK "), "USB SET RHYTHM normal accepted")
     c.eq(host.peek_row(8), rhythm_row(0), "LCD rhythm row normal after USB SET")
     c.eq(host.peek_row(9), param_row(S_LBL_HR, "120 次/分"), "LCD HR row 120 after USB rhythm normal")
@@ -1633,7 +1602,7 @@ def check_clip_header_seg_usb(host):
     c.eq(host.peek_row(0), header_row(True, True), "LCD header OUT ON after USB SET RUN 1")
     c.eq(host.seg_value(), 120, "7-seg 120 after USB SET RUN 1")
     return c.result("clip boundary exact, amber 削顶 chip at cols 26..29 clear of 输出; header colours; "
-                    "7-seg HR/custom mean/blank; external shim and USB SETs redraw LCD+7-seg; UI edits hit getters")
+                    "7-seg HR/blank; external shim and USB SETs redraw LCD+7-seg; UI edits hit getters")
 
 
 # ===========================================================================
@@ -1657,9 +1626,9 @@ def check_protocol(host):
     setup()
     c.eq(cmd("PING"), "OK PONG", "PING still works")
     init_ui = cmd("UI")
-    c.eq(init_ui, "OK ui page=main sel=0 editing=0 run=1 clip=0 seqlen=4",
+    c.eq(init_ui, "OK ui page=main sel=0 editing=0 run=1 clip=0",
          "UI initial state exact reply")
-    c.ok(re.fullmatch(r"OK ui page=(main|help) sel=[0-4] editing=[0-1] run=[0-1] clip=[0-1] seqlen=\d+",
+    c.ok(re.fullmatch(r"OK ui page=(main|help) sel=[0-4] editing=[0-1] run=[0-1] clip=[0-1]",
                       init_ui) is not None, "UI reply format exact")
 
     # KEY taps: KEY2 at sel 0 selects rhythm bigeminy; KEY5 = digit 4 (couplet);
@@ -1668,7 +1637,7 @@ def check_protocol(host):
     host.pump()
     c.eq(host.lib.shim_get_rhythm(), 1, "KEY2 at sel 0 selects rhythm bigeminy")
     c.eq(host.peek_row(8), rhythm_row(1), "LCD rhythm row bigeminy after KEY 2")
-    c.eq(cmd("UI"), "OK ui page=main sel=0 editing=0 run=1 clip=0 seqlen=4", "KEY2 leaves sel 0 editing 0")
+    c.eq(cmd("UI"), "OK ui page=main sel=0 editing=0 run=1 clip=0", "KEY2 leaves sel 0 editing 0")
     c.ok("rhythm=bigeminy" in cmd("GET"), "GET shows bigeminy after KEY 2")
     c.eq(cmd("KEY 5"), "OK key=5", "KEY 5 reply")
     host.pump()
@@ -1677,7 +1646,7 @@ def check_protocol(host):
     c.eq(cmd("KEY 8"), "OK key=8", "KEY 8 reply")
     host.pump()
     c.eq(host.state()["sel"], 1, "KEY8 selects next row sel 1")
-    c.eq(cmd("UI"), "OK ui page=main sel=1 editing=0 run=1 clip=0 seqlen=4", "UI sel=1 after KEY 8")
+    c.eq(cmd("UI"), "OK ui page=main sel=1 editing=0 run=1 clip=0", "UI sel=1 after KEY 8")
     c.eq(cmd("KEY 4"), "OK key=4", "KEY 4 reply")
     host.pump()
     c.eq(host.state()["sel"], 0, "KEY4 selects previous row sel 0")
@@ -1690,19 +1659,19 @@ def check_protocol(host):
     host.pump()
     c.eq(host.state()["page"], "help", "KEY12 enters help page")
     c.ok(not host.busy(), "help page fully painted after protocol KEY12 + pump")
-    c.eq(cmd("UI"), "OK ui page=help sel=0 editing=0 run=1 clip=0 seqlen=4", "UI page=help")
+    c.eq(cmd("UI"), "OK ui page=help sel=0 editing=0 run=1 clip=0", "UI page=help")
     c.eq(cmd("KEY 1"), "OK key=1", "KEY on help page accepted")
     host.pump()
     c.eq(host.state()["page"], "main", "next KEY returns to main page")
     c.eq(host.lib.shim_get_rhythm(), 0, "KEY on help page has no rhythm side effect")
-    c.eq(cmd("UI"), "OK ui page=main sel=0 editing=0 run=1 clip=0 seqlen=4", "UI page=main again")
+    c.eq(cmd("UI"), "OK ui page=main sel=0 editing=0 run=1 clip=0", "UI page=main again")
 
     # editing through protocol taps: digits, backspace via KEY12, confirm KEY15
     c.eq(cmd("KEY 8"), "OK key=8", "KEY 8 select HR row")
     host.pump()
     c.eq(cmd("KEY 6"), "OK key=6", "KEY 6 (digit 5)")
     host.pump()
-    c.eq(cmd("UI"), "OK ui page=main sel=1 editing=1 run=1 clip=0 seqlen=4", "UI editing=1 after digit")
+    c.eq(cmd("UI"), "OK ui page=main sel=1 editing=1 run=1 clip=0", "UI editing=1 after digit")
     c.eq(host.peek_row(9), edit_row(S_LBL_HR, "5", S_UNIT_BPM), "LCD HR draft 5")
     c.eq(cmd("KEY 14"), "OK key=14", "KEY 14 (digit 0)")
     host.pump()
@@ -1716,7 +1685,7 @@ def check_protocol(host):
     host.pump()
     c.eq(cmd("KEY 15"), "OK key=15", "KEY 15 confirm")
     host.pump()
-    c.eq(cmd("UI"), "OK ui page=main sel=1 editing=0 run=1 clip=0 seqlen=4", "UI editing=0 after KEY15")
+    c.eq(cmd("UI"), "OK ui page=main sel=1 editing=0 run=1 clip=0", "UI editing=0 after KEY15")
     c.approx(host.lib.shim_get_hr(), 50.0, "KEY15 confirmed HR 50")
     c.eq(host.peek_row(9), param_row(S_LBL_HR, "50 次/分"), "LCD HR row 50 after protocol input")
     c.eq(host.seg_value(), 50, "7-seg 50 after protocol input")
@@ -1725,7 +1694,7 @@ def check_protocol(host):
     c.eq(cmd("KEY 16"), "OK key=16", "KEY 16 tap reply")
     host.pump()
     c.eq(host.lib.shim_is_running(), 0, "protocol KEY16 tap toggles output off")
-    c.eq(cmd("UI"), "OK ui page=main sel=1 editing=0 run=0 clip=0 seqlen=4", "UI run=0 after KEY16")
+    c.eq(cmd("UI"), "OK ui page=main sel=1 editing=0 run=0 clip=0", "UI run=0 after KEY16")
     c.eq(host.peek_row(0), header_row(False, False), "LCD header OUT OFF after protocol KEY16")
     c.eq(cmd("KEY 16"), "OK key=16", "KEY 16 second tap reply")
     host.pump()
@@ -1752,7 +1721,7 @@ def check_protocol(host):
     c.eq(cmd("key 2"), "OK key=2", "lowercase 'key 2' accepted")
     host.pump()
     c.eq(host.lib.shim_get_rhythm(), 1, "lowercase key 2 applied (bigeminy)")
-    c.eq(cmd("UI"), "OK ui page=main sel=0 editing=0 run=1 clip=0 seqlen=4", "UI after lowercase key")
+    c.eq(cmd("UI"), "OK ui page=main sel=0 editing=0 run=1 clip=0", "UI after lowercase key")
 
     # HELP unchanged, no test hooks advertised
     setup()
@@ -1762,15 +1731,12 @@ def check_protocol(host):
     c.ok("KEY" not in hp and "UI" not in hp, "HELP does not advertise KEY/UI test hooks")
     c.eq(cmd("UI"), before, "HELP leaves UI state unchanged")
 
-    # exact reply_ui with clip=1 and non-default seqlen
+    # exact reply_ui with clip=1
     setup()
     c.ok(cmd("SET AMP 3.3").startswith("OK "), "SET AMP 3.3")
     c.ok(cmd("SET HUM 0.5").startswith("OK "), "SET HUM 0.5")
     host.pump()
-    c.eq(cmd("UI"), "OK ui page=main sel=0 editing=0 run=1 clip=1 seqlen=4", "UI clip=1 exact reply")
-    c.ok(cmd("SET SEQ N,800,V,400").startswith("OK "), "SET SEQ 2 slots")
-    host.pump()
-    c.eq(cmd("UI"), "OK ui page=main sel=0 editing=0 run=1 clip=1 seqlen=2", "UI seqlen=2 exact reply")
+    c.eq(cmd("UI"), "OK ui page=main sel=0 editing=0 run=1 clip=1", "UI clip=1 exact reply")
 
     # no auto-repeat / reset / long press from injected taps
     setup()
@@ -1795,10 +1761,10 @@ def check_protocol(host):
     host.set_time(60000)
     host.pump()
     c.approx(host.lib.shim_get_amp(), 1.5, "KEY16 tap does not long-press reset")
-    c.eq(cmd("UI"), "OK ui page=main sel=1 editing=0 run=0 clip=0 seqlen=4",
+    c.eq(cmd("UI"), "OK ui page=main sel=1 editing=0 run=0 clip=0",
          "UI unchanged by time advance after taps")
-    return c.result("UI/KEY/HELP protocol hooks: exact UI reply, KEY taps (2=bigeminy, 5=couplet, 8/4 rows, "
-                    "12 help round trip, editing/backspace/confirm, 16 run toggle), invalid keys rejected, "
+    return c.result("UI/KEY/HELP protocol hooks: exact UI reply, KEY taps (2=bigeminy, 5=couplet, "
+                    "8/4 rows, 12 help round trip, editing/backspace/confirm, 16 run toggle), invalid keys rejected, "
                     "lowercase accepted, HELP untouched, no repeats/reset from injected taps")
 
 
@@ -2094,7 +2060,7 @@ def check_static_preview(host):
     for rhythm, hr in (("normal", 15.0), ("normal", 75.0), ("normal", 300.0),
                        ("vt", 75.0), ("lbbb", 75.0), ("rbbb", 75.0),
                        ("bigeminy", 75.0), ("trigeminy", 75.0), ("couplet", 75.0),
-                       ("afib", 75.0), ("afib", 300.0), ("custom", 75.0)):
+                       ("afib", 75.0), ("afib", 300.0)):
         fresh(host, rhythm=rhythm, hr=hr)
         c.eq(host.peek_row(13), row13_text_for(S_HINT_RHYTHM),
              f"row13 hint/tag {rhythm}@{hr}")
@@ -2102,17 +2068,17 @@ def check_static_preview(host):
         c.ok(not host.peek_row(13).rstrip().endswith("s"),
              f"row13 no time label {rhythm}@{hr}: {host.peek_row(13)!r}")
 
-    # longest prompt (custom-HR hint) still fits beside the tag on one row
-    fresh(host, rhythm="custom")
+    # numeric idle prompt also fits beside the tag on one row
+    fresh(host)
     host.tap(8)
-    c.eq(host.state()["sel"], 1, "custom HR row selected")
-    c.eq(host.peek_row(13), row13_text_for(S_HINT_CUSTOM_HR), "long custom HR hint + 示意")
-    c.eq(host.peek_cells(13)[26:30], TAG_CELLS, "long hint does not overlap 示意")
+    c.eq(host.state()["sel"], 1, "HR row selected")
+    c.eq(host.peek_row(13), row13_text_for(S_HINT_NUM), "HR idle hint + 示意")
+    c.eq(host.peek_cells(13)[26:30], TAG_CELLS, "HR hint does not overlap 示意")
     c.eq(wide_width(host.peek_row(13)), 30, "row13 visible text spans 30 cells without overlap")
 
     # ---- the one-cycle schematic is independent of HR for every rhythm
     for rhythm in ("normal", "vt", "lbbb", "rbbb", "bigeminy", "trigeminy",
-                   "couplet", "afib", "custom"):
+                   "couplet", "afib"):
         fresh(host, rhythm=rhythm, hr=15.0)
         w15 = host.canvas()[16:128, :].copy()
         fresh(host, rhythm=rhythm, hr=75.0)
@@ -2316,75 +2282,6 @@ def check_static_preview(host):
         c.ok(max(gaps) - min(gaps) > 15.0,
              f"afib R-R visibly irregular (gaps {gaps})")
 
-    # ---- custom sequence: one complete cycle; single slot = one stretched beat
-    fresh(host, rhythm="custom", hr=75.0, amp=3.0, hum=0.0, bias=1.65)
-    img = host.canvas()
-    c.eq(host.peek_cells(13)[26:30], TAG_CELLS, "custom default row13 示意")
-    groups = peak_groups(img, 75)
-    c.eq(len(groups), 4, f"custom default one complete 4-slot cycle: {groups}")
-    if len(groups) == 4:
-        for g, beat, tpl in zip(groups, (0.0, 800.0, 1600.0, 2000.0),
-                                ("normal", "normal", "pvc", "normal")):
-            ex = expected_peak_x(beat, 3250.0, TPL_PEAK_MS[tpl])
-            c.ok(abs(g[3] - ex) <= 3.0,
-                 f"custom slot peak @{beat} ms near x={ex:.1f} (got {g[3]})")
-        pvc = groups[2]
-        c.ok(pvc[2] < 30, f"custom PVC slot tall (y={pvc[2]})")
-        c.ok(pvc[1] - pvc[0] + 1 >= 5, "custom PVC slot broad")
-        for idx in (0, 1, 3):
-            c.ok(groups[idx][2] > 45 and groups[idx][1] - groups[idx][0] + 1 <= 4,
-                 f"custom normal slot {idx + 1} narrow/moderate ({groups[idx]})")
-
-    # multi-slot custom: real relative spacing, one cycle window = sum of slots
-    fresh(host, rhythm="custom", hr=75.0, amp=3.0, hum=0.0, bias=1.65)
-    host.set_seq([("N", 600), ("V", 700), ("L", 900)])
-    host.pump()
-    groups = peak_groups(host.canvas(), 75)
-    c.eq(len(groups), 3, f"custom N600,V700,L900 one 2200 ms cycle: {groups}")
-    if len(groups) == 3:
-        for g, beat, tpl in zip(groups, (0.0, 600.0, 1300.0),
-                                ("normal", "pvc", "lbbb")):
-            ex = expected_peak_x(beat, 2200.0, TPL_PEAK_MS[tpl])
-            c.ok(abs(g[3] - ex) <= 3.0,
-                 f"custom spacing beat @{beat} ms near x={ex:.1f} (got {g[3]})")
-        c.ok(groups[1][2] < 30, "custom spacing V slot tall")
-
-    # single-slot custom sequence: stretched exactly like a single-beat rhythm
-    fresh(host, rhythm="normal", hr=75.0, amp=3.0, hum=0.0, bias=1.65)
-    normal_wave = host.canvas()[16:128, :].copy()
-    fresh(host, rhythm="vt", hr=75.0, amp=3.0, hum=0.0, bias=1.65)
-    vt_wave = host.canvas()[16:128, :].copy()
-    fresh(host, rhythm="custom", hr=75.0, amp=3.0, hum=0.0, bias=1.65)
-    host.set_seq([("N", 800)])
-    host.pump()
-    c.eq(len(peak_groups(host.canvas(), 50)), 1, "single-slot custom N shows one stretched beat")
-    c.ok(np.array_equal(host.canvas()[16:128, :], normal_wave),
-         "single-slot custom N stretched exactly like normal rhythm")
-    host.set_seq([("V", 300)])
-    host.pump()
-    c.ok(np.array_equal(host.canvas()[16:128, :], vt_wave),
-         "single-slot custom V stretched exactly like VT rhythm")
-
-    # sequence change repaints and keeps the one-cycle real spacing
-    fresh(host, rhythm="custom", hr=75.0, amp=3.0, hum=0.0, bias=1.65)
-    custom_w0 = host.canvas()[16:128, 26:].copy()
-    host.set_seq([("N", 800), ("V", 400)])
-    host.pump()
-    img = host.canvas()
-    c.ok(not np.array_equal(img[16:128, 26:], custom_w0), "custom sequence change repaints preview")
-    c.eq(host.peek_cells(13)[26:30], TAG_CELLS, "custom row13 tag after sequence edit")
-    groups = peak_groups(img, 75)
-    c.eq(len(groups), 2, f"custom N800,V400 window 1200 ms shows N and V: {groups}")
-    if len(groups) == 2:
-        exn = expected_peak_x(0.0, 1200.0, TPL_PEAK_MS["normal"])
-        exv = expected_peak_x(800.0, 1200.0, TPL_PEAK_MS["pvc"])
-        c.ok(abs(groups[0][3] - exn) <= 3.0,
-             f"custom N800 beat near x={exn:.1f} (got {groups[0][3]})")
-        c.ok(abs(groups[1][3] - exv) <= 4.0,
-             f"custom V400 beat near x={exv:.1f} (got {groups[1][3]})")
-        c.ok(groups[1][2] < 30 and groups[1][1] - groups[1][0] + 1 >= 5,
-             "custom V beat tall/broad")
-
     # rhythm change normal -> bigeminy via UI digit key repaints
     fresh(host)
     normal_wave = host.canvas()[16:128, 26:].copy()
@@ -2456,12 +2353,12 @@ def check_static_preview(host):
         host.ui_task()
         c.eq(hb_pixel(host.canvas()), want, f"heartbeat 120 bpm (period 500 ms) at {t} ms")
 
-    fresh(host, rhythm="custom")
-    c.eq(host.seg_value(), 74, "custom mean 74 for heartbeat period")
-    for t, want in ((0, ON), (159, ON), (160, HB_DIM), (810, HB_DIM), (811, ON)):
+    fresh(host, rhythm="rbbb", hr=75.0)
+    c.eq(host.seg_value(), 75, "rbbb HR 75 for heartbeat period")
+    for t, want in ((0, ON), (159, ON), (160, HB_DIM), (799, HB_DIM), (800, ON)):
         host.set_time(t)
         host.ui_task()
-        c.eq(hb_pixel(host.canvas()), want, f"heartbeat custom mean 74 (period 811 ms) at {t} ms")
+        c.eq(hb_pixel(host.canvas()), want, f"heartbeat rbbb HR 75 (period 800 ms) at {t} ms")
 
     fresh(host)
     host.lib.shim_set_running(0)
@@ -2479,9 +2376,8 @@ def check_static_preview(host):
 
     return c.result("one-cycle schematic decoupled from HR (identical at 15/75/300 bpm); row13 示意 tag; "
                     "single-beat templates stretched over 90 % width; bigeminy/trigeminy/couplet/afib fixed "
-                    "cycles with pauses and irregular gaps; custom single/multi-slot real spacing; "
-                    "AMP/BIAS real voltage scaling, flat rail clipping with 削顶 badge; "
-                    "HUM fixed 18-cycle ripple with exact Vpp; OUT OFF bias line; heartbeat blink")
+                    "cycles with pauses and irregular gaps; AMP/BIAS real voltage scaling, flat rail clipping "
+                    "with 削顶 badge; HUM fixed 18-cycle ripple with exact Vpp; OUT OFF bias line; heartbeat blink")
 
 def peak_groups_follow(host) -> bool:
     img = host.canvas()
@@ -2519,8 +2415,8 @@ def render_main_input_hr(host, path):
     return img
 
 
-def render_main_custom_clip(host, path):
-    host.configure(rhythm="custom", hr=75.0, amp=3.0, hum=0.5, bias=1.65)
+def render_main_clip_hum(host, path):
+    host.configure(rhythm="bigeminy", hr=75.0, amp=3.0, hum=0.5, bias=1.65, ci=400.0)
     host.ui_init()
     host.pump()
     img = host.canvas()
@@ -2626,39 +2522,54 @@ def check_snapshots(host):
     c.eq(colors_in(band(img, 8)), {BG, LABEL, TEXT}, "main_input_hr row8 unselected normal")
     c.ok(int(np.count_nonzero(img[16:128, 26:] == WAVE)) > 300, "main_input_hr: green trace")
 
-    # ---- main_custom_clip.png (custom full 3.25 s sequence + hum clip)
-    img = render_main_custom_clip(host, SNAP_DIR / "main_custom_clip.png")
-    main_common(img, "main_custom_clip", 8, run=True, clip=True)
-    c.eq(host.state(), {"page": "main", "sel": 0, "editing": 0}, "main_custom_clip state")
-    c.eq(host.clipping(), 1, "main_custom_clip: clip flag set")
-    c.eq(host.peek_row(0), header_row(True, True), "main_custom_clip header text")
-    c.eq(host.peek_row(8), rhythm_row(8), "main_custom_clip row8 9 自定义序列")
-    c.eq(host.peek_row(9), param_row(S_LBL_HR, "序列均值 74"), "main_custom_clip row9 序列均值 74")
-    c.eq(host.peek_row(10), param_row(S_LBL_AMP, "3.00 Vpp"), "main_custom_clip row10 AMP")
-    c.eq(host.peek_row(11), param_row(S_LBL_BIAS, "1.65 V"), "main_custom_clip row11 BIAS")
-    c.eq(host.peek_row(12), param_row(S_LBL_HUM, "0.50 Vpp"), "main_custom_clip row12 HUM")
-    c.eq(host.peek_row(13), row13_text_for(S_HINT_RHYTHM), "main_custom_clip row13 hint")
-    c.eq(host.peek_cells(13)[26:30], TAG_CELLS, "main_custom_clip row13 示意 tag")
-    c.eq(host.seg_value(), 74, "main_custom_clip 7-seg 74")
+    # ---- main_clip_hum.png (bigeminy N+V cycle + 3.00 Vpp + HUM 0.50 Vpp clip)
+    img = render_main_clip_hum(host, SNAP_DIR / "main_clip_hum.png")
+    main_common(img, "main_clip_hum", 8, run=True, clip=True)
+    c.eq(host.state(), {"page": "main", "sel": 0, "editing": 0}, "main_clip_hum state")
+    c.eq(host.clipping(), 1, "main_clip_hum: clip flag set")
+    c.eq(host.peek_row(0), header_row(True, True), "main_clip_hum header text")
+    c.eq(host.peek_row(8), rhythm_row(1), "main_clip_hum row8 2 室早二联律")
+    c.eq(host.peek_row(9), param_row(S_LBL_HR, "75 次/分"), "main_clip_hum row9 HR")
+    c.eq(host.peek_row(10), param_row(S_LBL_AMP, "3.00 Vpp"), "main_clip_hum row10 AMP")
+    c.eq(host.peek_row(11), param_row(S_LBL_BIAS, "1.65 V"), "main_clip_hum row11 BIAS")
+    c.eq(host.peek_row(12), param_row(S_LBL_HUM, "0.50 Vpp"), "main_clip_hum row12 HUM")
+    c.eq(host.peek_row(13), row13_text_for(S_HINT_RHYTHM), "main_clip_hum row13 hint")
+    c.eq(host.peek_cells(13)[26:30], TAG_CELLS, "main_clip_hum row13 示意 tag")
+    c.eq(host.seg_value(), 75, "main_clip_hum 7-seg 75")
     chip = img[0:16, 208:240]
-    c.eq(colors_in(chip), {CLIP_BG, CLIP_FG}, "main_custom_clip: clip chip colours")
-    c.ok(int(np.count_nonzero(chip == CLIP_BG)) > 200, "main_custom_clip: amber 削顶 chip at x>=208")
-    c.ok(int(np.count_nonzero(chip == CLIP_FG)) > 20, "main_custom_clip: black 削顶 glyph ink")
+    c.eq(colors_in(chip), {CLIP_BG, CLIP_FG}, "main_clip_hum: clip chip colours")
+    c.ok(int(np.count_nonzero(chip == CLIP_BG)) > 200, "main_clip_hum: amber 削顶 chip at x>=208")
+    c.ok(int(np.count_nonzero(chip == CLIP_FG)) > 20, "main_clip_hum: black 削顶 glyph ink")
     c.eq(int(np.count_nonzero(img[0:16, 136:192] == CLIP_BG)), 0,
-         "main_custom_clip: chip clear of 输出 cols 17..23")
-    c.eq(colors_in(img[0:16, 136:192]), {HDR_BG, ON}, "main_custom_clip: output region intact")
-    c.eq(colors_in(band(img, 8)), {SEL_BG, SEL_FG}, "main_custom_clip: row8 white selected")
-    custom_px = int(np.count_nonzero(img[16:128, 26:] == WAVE))
-    c.ok(800 < custom_px < 2500,
-         f"main_custom_clip: HUM is a clear wavy ripple, not a solid block ({custom_px} px)")
-    cgroups = peak_groups(img, 72)
-    c.eq(len(cgroups), 4, f"main_custom_clip: all 4 custom slots visible: {cgroups}")
-    c.ok(any(g[2] == 16 for g in cgroups),
-         "main_custom_clip: clipped PVC slot reaches the top rail flat")
-    c.ok(any(g[2] >= 45 for g in cgroups), "main_custom_clip: normal slots moderate height")
+         "main_clip_hum: chip clear of 输出 cols 17..23")
+    c.eq(colors_in(img[0:16, 136:192]), {HDR_BG, ON}, "main_clip_hum: output region intact")
+    c.eq(colors_in(band(img, 8)), {SEL_BG, SEL_FG}, "main_clip_hum: row8 white selected")
+    clip_px = int(np.count_nonzero(img[16:128, 26:] == WAVE))
+    c.ok(800 < clip_px < 3000,
+         f"main_clip_hum: HUM is a clear wavy ripple, not a solid block ({clip_px} px)")
+    hgroups = peak_groups(img, 72)
+    c.eq(len(hgroups), 2, f"main_clip_hum: one N + one V cycle visible: {hgroups}")
+    if len(hgroups) == 2:
+        c.eq(len([g for g in hgroups if g[2] == 16]), 1, "main_clip_hum: clipped PVC reaches top rail flat")
+        c.ok(hgroups[0][2] >= 45, "main_clip_hum: normal peak moderate height")
     c.ok(int(np.count_nonzero(img[16, 26:240] == WAVE)) > 0 and
          int(np.count_nonzero(img[127, 26:240] == WAVE)) > 0,
-         "main_custom_clip: flat caps on both rails agree with 削顶 badge")
+         "main_clip_hum: flat caps on both rails agree with 削顶 badge")
+    # Fixed 18-cycle HUM illustration: in the quiet pause after the PVC,
+    # measure the ripple period and confirm it matches 214 px / 18 cycles.
+    cs = wave_cols(img)
+    centers = [None if c is None else 0.5 * (c[0] + c[1]) for c in cs]
+    pause = [(rel, centers[rel]) for rel in range(174, 212)
+             if centers[rel] is not None and 20 < cs[rel][0] and cs[rel][1] < 120]
+    crests = []
+    for i in range(1, len(pause) - 1):
+        if pause[i][1] < pause[i - 1][1] and pause[i][1] <= pause[i + 1][1]:
+            crests.append(pause[i][0])
+    c.ok(len(crests) >= 2, f"main_clip_hum: baseline pause shows clear HUM ripples ({crests})")
+    if len(crests) >= 2:
+        period = (crests[-1] - crests[0]) / float(len(crests) - 1)
+        c.ok(abs(period - 214.0 / 18.0) <= 1.2,
+             f"main_clip_hum: ripple period ~{214.0 / 18.0:.2f} px (got {period:.2f}, 18 cycles across width)")
 
     # ---- main_off.png (flat bias line at 1.65 V, heartbeat dark red)
     img = render_main_off(host, SNAP_DIR / "main_off.png")
@@ -2713,7 +2624,7 @@ def check_snapshots(host):
     c.ok(len(xs) > 0 and int(xs.min()) >= 4 and int(xs.max()) <= 235,
          f"help_keypad: independent-key line centered with balanced margins (ink x {int(xs.min())}..{int(xs.max())})")
 
-    names_expected = ["help_keypad.png", "main_bigeminy.png", "main_custom_clip.png",
+    names_expected = ["help_keypad.png", "main_bigeminy.png", "main_clip_hum.png",
                       "main_input_hr.png", "main_normal.png", "main_off.png"]
     names = sorted(p.name for p in SNAP_DIR.glob("*.png"))
     c.eq(names, names_expected, "snapshot directory contains exactly the 6 new PNGs")
@@ -2805,7 +2716,7 @@ CHECKS = [
     ("1 main page layout and Chinese text", check_main_layout),
     ("2 row selection sel 0..4", check_selection),
     ("3 rhythm row direct digits and cycling", check_rhythm_row),
-    ("4 numeric direct input and custom HR", check_numeric_input),
+    ("4 numeric direct input and HR always editable", check_numeric_input),
     ("5 independent keys and auto-repeat", check_independent_keys),
     ("6 KEY16 output toggle and long-press restore", check_key16_output_longpress),
     ("7 help page and any-key return", check_help_page),
