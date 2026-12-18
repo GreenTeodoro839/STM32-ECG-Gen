@@ -4,6 +4,8 @@
 
 本文按 STM32CubeMX 6.18.x（STM32F429IGT6）的界面写。英文界面标签在括号里。
 
+> **当前基线（2026-12）：本工程已改为只用 CubeMX 命令行脚本模式应用和重新生成，不再使用 CubeMX 图形界面。** 实际操作见 §12；§1–§6 的界面步骤只作为需要人工复现时对照用的参考值。板载 UI 外设（SPI5 LCD、CH455 键盘/数码管、KEY1/KEY2）见 §11。
+
 ---
 
 ## 0. 打开工程
@@ -175,9 +177,16 @@
 
 ---
 
-## 7. 在 Keil 里加入 App 源码（正常工程操作）
+## 7. 在 Keil 工程里保留 App 源码（已实测：重新生成会保留）
 
-CubeMX 重新生成 `MDK-ARM/ECG-Gen.uvprojx` 后，App 分组可能不在工程里。用 Keil 图形界面加：
+**实测结论（CubeMX 6.18.1，2026-12-18）：CubeMX 重新生成 `MDK-ARM/ECG-Gen.uvprojx` 时会保留在 Keil 里手工创建的 `Application/User/App` 分组和 `../App/Inc` 包含路径。**
+
+- 临时副本：连续用 `tools/cubemx/apply.ps1` 生成三次，三次之后该组（`ecg_engine.c`、`ecg_proto.c`、`ecg_templates.c`）和 C/C++ 的 `../App/Inc` 都还在；第三次生成后全部生成文件与第二次逐字节相同。
+- 真实工程：第一次重新生成后立即检查，`<GroupName>Application/User/App</GroupName>`、三个源文件和 `<IncludePath>...;../App/Inc</IncludePath>` 都在；第二次重新生成后再次检查，仍然都在。
+
+所以**不需要 `tools/keil_add_app.py`**，正常重新生成不会丢 App 源码。注意 CubeMX 会整体重写 `ECG-Gen.uvprojx` / `ECG-Gen.uvoptx`（例如 `<Tag></Tag>` 变成 `<Tag />`、XML 声明变化），这是 CubeMX 自己的输出，不要手改；生成后运行 `python tools/check_cubemx.py`，如果该分组、三个源文件或 `../App/Inc` 缺失会直接报 **ERROR**（不再是警告）。
+
+只有在将来换了 CubeMX 版本、检查脚本真的报这组 ERROR 时，才需要人工在 Keil 里补回（兜底步骤，当前流程用不到）：
 
 1. 打开 `MDK-ARM/ECG-Gen.uvprojx`。
 2. **Project → Manage → Project Items… → Groups**：
@@ -270,3 +279,107 @@ python tools/check_cubemx.py
 2. ~~`App/Src/ecg_engine.c` 的 `EcgEngine_Start()` 里运行时强制 `DMA_CIRCULAR` 的代码~~：已删除。
 
 当前 `dac.c` 的 `DMA_CIRCULAR` 由 CubeMX 正常生成，`docs/cubemx-setup.md` 就是以后重新生成时的操作依据。
+
+---
+
+## 11. 板载 UI 外设基线（SPI5 LCD、CH455、KEY1/KEY2）
+
+这是 2026-12 新增的板载 UI 外设基线，与 §1–§6 的原有配置**并存**：HSE 25 MHz、PLL M=25/N=336/P=/2/Q=/7、SYSCLK 168 MHz、AHB/1、APB1/4、APB2/2、USB 48 MHz、DAC OUT1 + TIM6 TRGO + DMA1 Stream5 Ch7 Circular、TIM6 PSC=41/ARR=999、USB_OTG_FS Device_Only（VBUS sensing 关）+ CDC、SWD PA13/PA14、MDK-ARM V5.32、Firmware Package V1.28.3、Keep User Code、库拷贝方式、peripheral `.c/.h` 分文件全部不变。
+
+下表是 CubeMX 6.18.1 实际写入 `.ioc` 并生成到 `Core/` 的精确值。这一节只描述目标状态；正常应用请用 §12 的 CLI 脚本，不要手改 `.ioc`。
+
+### 11.1 引脚、标签与 GPIO 参数
+
+| 引脚（CubeMX 引脚名） | 功能 / `.ioc` Signal | User Label | 模式与精确参数 |
+|---|---|---|---|
+| `PF9` | `SPI5_MOSI` | 无 | SPI5 复用推挽 `GPIO_MODE_AF_PP` / `GPIO_AF5_SPI5`，上拉 `GPIO_PULLUP`，Very High speed；引脚 `Mode=TX_Only_Simplex_Unidirect_Master` |
+| `PH6` | `SPI5_SCK` | 无 | 同上：SPI5 复用推挽 `GPIO_AF5_SPI5`，上拉 `GPIO_PULLUP`，Very High speed；`Mode=TX_Only_Simplex_Unidirect_Master` |
+| `PH7` | `GPIO_Output` | `LCD_DC` | 推挽 `GPIO_MODE_OUTPUT_PP`，上拉 `GPIO_PULLUP`，Very High speed `GPIO_SPEED_FREQ_VERY_HIGH`，初始电平 **High** `GPIO_PIN_SET` |
+| `PH13` | `GPIO_Output` | `LCD_RST` | 推挽 `GPIO_MODE_OUTPUT_PP`，上拉 `GPIO_PULLUP`，Very High speed `GPIO_SPEED_FREQ_VERY_HIGH`，初始电平 **Low** `GPIO_PIN_RESET` |
+| `PC13` | `GPIO_EXTI13`（`.ioc` 存为 `GPXTI13`） | `CH455_INT` | 外部中断 `GPIO_MODE_IT_FALLING`（下降沿），上拉 `GPIO_PULLUP`；`SH.GPXTI13.0=GPIO_EXTI13` |
+| `PC14/OSC32_IN` | `GPIO_Output` | `CH455_SCL` | 推挽 `GPIO_MODE_OUTPUT_PP`，上拉 `GPIO_PULLUP`，Low speed `GPIO_SPEED_FREQ_LOW`，初始电平 **Low** `GPIO_PIN_RESET` |
+| `PC15/OSC32_OUT` | `GPIO_Output` | `CH455_SDA` | 推挽 `GPIO_MODE_OUTPUT_PP`，上拉 `GPIO_PULLUP`，Low speed `GPIO_SPEED_FREQ_LOW`，初始电平 **Low** `GPIO_PIN_RESET` |
+| `PG6` | `GPIO_Input` | `KEY1` | 输入 `GPIO_MODE_INPUT`，上拉 `GPIO_PULLUP` |
+| `PG7` | `GPIO_Input` | `KEY2` | 输入 `GPIO_MODE_INPUT`，上拉 `GPIO_PULLUP` |
+
+说明：
+
+- `PC14`、`PC15` 在 CubeMX 里的完整引脚名带 OSC32 后缀（`PC14/OSC32_IN`、`PC15/OSC32_OUT`，即使 LSE 没开）。CLI 里 `set pin "PC14"` 能落到该引脚，但 `set gpio parameters` 必须写完整引脚名，所以脚本统一用完整名。
+- 四个普通输出（`PH7`/`PH13`/`PC14`/`PC15`）用 CubeMX 默认的推挽输出；生成的 `gpio.c` 里都有 `GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_PP;`。`PH7` 先 `HAL_GPIO_WritePin(..., GPIO_PIN_SET)` 再初始化成输出，`PH13`/`PC14`/`PC15` 先写 `GPIO_PIN_RESET`。
+- 生成到 `Core/Src/gpio.c` 的分组：`CH455_INT_Pin` 单独 `IT_FALLING + PULLUP`；`CH455_SCL_Pin|CH455_SDA_Pin` 为 `OUTPUT_PP + PULLUP + FREQ_LOW`；`LCD_DC_Pin|LCD_RST_Pin` 为 `OUTPUT_PP + PULLUP + FREQ_VERY_HIGH`；`KEY1_Pin|KEY2_Pin` 为 `INPUT + PULLUP`。
+- 用户标签在 `Core/Inc/main.h` 生成：`LCD_DC_Pin GPIO_PIN_7` / `LCD_DC_GPIO_Port GPIOH`，`LCD_RST_Pin GPIO_PIN_13` / `LCD_RST_GPIO_Port GPIOH`，`CH455_INT_Pin GPIO_PIN_13` / `CH455_INT_GPIO_Port GPIOC` / `CH455_INT_EXTI_IRQn EXTI15_10_IRQn`，`CH455_SCL_Pin GPIO_PIN_14` / `GPIOC`，`CH455_SDA_Pin GPIO_PIN_15` / `GPIOC`，`KEY1_Pin GPIO_PIN_6` / `GPIOG`，`KEY2_Pin GPIO_PIN_7` / `GPIOG`。
+
+### 11.2 SPI5（只发主机，驱动 ST7789 LCD）
+
+| 项目 | 精确值 | `.ioc` / 生成代码 |
+|---|---|---|
+| Mode | **Transmit Only Master**（只有 MOSI + SCK） | 引脚 `PF9.Mode=PH6.Mode=TX_Only_Simplex_Unidirect_Master`；外设 `SPI5.VirtualType=VM_MASTER`、`SPI5.Mode=SPI_MODE_MASTER`、`SPI5.Direction=SPI_DIRECTION_2LINES` |
+| 引脚 | MOSI = **PF9**，SCK = **PH6**，无 MISO/NSS 引脚 | 生成 `spi.c` 的 `HAL_SPI_MspInit` 只初始化 `GPIOF PIN_9` 和 `GPIOH PIN_6`，均为 `GPIO_MODE_AF_PP` / `GPIO_AF5_SPI5` / `GPIO_PULLUP` / `GPIO_SPEED_FREQ_VERY_HIGH` |
+| Data Size | 8 Bits | `hspi5.Init.DataSize = SPI_DATASIZE_8BIT;` |
+| First Bit | MSB first | `hspi5.Init.FirstBit = SPI_FIRSTBIT_MSB;` |
+| Clock Polarity | Low | `hspi5.Init.CLKPolarity = SPI_POLARITY_LOW;` |
+| Clock Phase | 1 Edge | `hspi5.Init.CLKPhase = SPI_PHASE_1EDGE;` |
+| NSS | Software | `hspi5.Init.NSS = SPI_NSS_SOFT;` |
+| Baud Rate Prescaler | **4** | `SPI5.BaudRatePrescaler=SPI_BAUDRATEPRESCALER_4`；`hspi5.Init.BaudRatePrescaler = SPI_BAUDRATEPRESCALER_4;` |
+| 波特率 | **21.0 MBits/s**（APB2 84 MHz / 4） | `SPI5.CalculateBaudRate=21.0 MBits/s`（参考工程 ECG-IoT 是 180 MHz，APB2=90 MHz，同样 /4 得 22.5 MBits/s；本工程是 168 MHz） |
+| CRC | Disabled | `hspi5.Init.CRCCalculation = SPI_CRCCALCULATION_DISABLE;`（`CRCPolynomial` 保持默认 10，不启用） |
+| TI mode | Disabled | `hspi5.Init.TIMode = SPI_TIMODE_DISABLE;` |
+| NSS pulse management | Disabled（默认，不写入 `.ioc`） | 生成代码不启用 NSS pulse |
+| DMA | **无** | 全工程仍只有 `Dma.RequestsNb=1` / `Dma.Request0=DAC1`；`spi.c` 没有 `hdma_spi5_*` / `__HAL_LINKDMA`；NVIC 不增加 SPI5 中断 |
+
+- CubeMX 对 “Transmit Only Master” 生成的外设方向就是 `hspi5.Init.Direction = SPI_DIRECTION_2LINES;`，而“只发”由两个引脚的 `TX_Only_Simplex_Unidirect_Master` 和只分配 MOSI/SCK 来表达；不要手工把它改成别的 Direction。
+- **SCK 必须显式放在 PH6。** 如果只开 SPI5 模式不先指定引脚，CubeMX 会把 SCK 自动放到 PF7。正确结果的 `.ioc` 里没有 `PF7.Signal`/`PF7.Mode` 等任何 `PF7.*` 项，`PF7` 保持 `Reset_State`，`PH6.Signal=SPI5_SCK`、`PF9.Signal=SPI5_MOSI`。
+- 启用 SPI5 后 CubeMX 自动在 `Core/Inc/stm32f4xx_hal_conf.h` 打开 `#define HAL_SPI_MODULE_ENABLED`，新增 `Core/Src/spi.c`、`Core/Inc/spi.h`（`hspi5`、`MX_SPI5_Init()`），并在 `Core/Src/main.c` 的外设初始化区加入 `#include "spi.h"` 和 `MX_SPI5_Init();`；`MDK-ARM/ECG-Gen.uvprojx` 自动加入 `../Core/Src/spi.c` 与 `../Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_spi.c`，`.mxproject` 同步更新。`spi.c` 里的 `hspi5.Init` 精确值即上表。
+
+### 11.3 NVIC / EXTI13
+
+- 使能 **Extended interrupts and events for Line[15:10] interrupt**，即 `EXTI15_10_IRQn`：抢占优先级（preemption priority）= **1**，子优先级（sub-priority）= **0**。`.ioc`：`NVIC.EXTI15_10_IRQn=true\:1\:0\:true\:false\:true\:true\:true\:true`；中断分组保持 `NVIC.PriorityGroup=NVIC_PRIORITYGROUP_4`。
+- 生成的 `Core/Src/gpio.c` 末尾：
+  ```c
+  HAL_NVIC_SetPriority(EXTI15_10_IRQn, 1, 0);
+  HAL_NVIC_EnableIRQ(EXTI15_10_IRQn);
+  ```
+- 生成的 `Core/Src/stm32f4xx_it.c` 有 `void EXTI15_10_IRQHandler(void)`，内容 `HAL_GPIO_EXTI_IRQHandler(CH455_INT_Pin);`；`Core/Inc/stm32f4xx_it.h` 有对应原型。
+- **其余 NVIC 不变**：`DMA1_Stream5_IRQn` 仍为 0/0，`OTG_FS_IRQn` 仍为 0/0，`SysTick_IRQn` 仍为 15/0，没有新增 `SPI5_IRQn` 或其他中断。`tools/check_cubemx.py` 会核对完整的中断集合。
+
+---
+
+## 12. 用命令行脚本应用基线（不再使用 CubeMX GUI）
+
+**本工程不再用 CubeMX 图形界面生成或修改工程。** 所有 CubeMX 操作只走官方脚本模式（UM1718 §3.3.2，`-q <script>`，无界面）；§1–§6 和 §11 里的界面名称/数值只作为人工复现时的对照参考。`.ioc`、`.mxproject` 和生成文件都不手改。
+
+### 12.1 一条命令应用/重新生成
+
+在工程根目录（任意当前目录都可以，脚本按自身位置找工程）：
+
+```powershell
+pwsh -NoProfile -File tools\cubemx\apply.ps1
+```
+
+- 默认作用于本仓库根目录的 `ECG-Gen.ioc` 和 `C:\Program Files\STMicroelectronics\STM32Cube\STM32CubeMX`；可用 `-ProjectDir <目录>` 指向演练副本、`-CubeMxHome <目录>` 指定别的安装路径。
+- `tools/cubemx/add-ui-peripherals.txt` 是路径无关的 CubeMX 脚本模板，唯一令牌 `@PROJECT_DIR@` 由 runner 替换成工程绝对路径（已实测含中文的路径可用）。模板内容就是 §11 的全部设置：`config load` → `set pin` / `set gpio parameters` / `set mode SPI5 "Transmit Only Master"` / `set ip parameters` → `NVIC enable/set_priority/set_subpriority` → `project generate` → `exit`。
+- runner 把解析后的脚本和日志写到 `%TEMP%\ecg-gen-cubemx\`（不放进仓库），调用 CubeMX 自带的 JRE，等价于：
+
+  ```powershell
+  & "<CubeMX>\jre\bin\java.exe" --add-opens java.desktop/java.awt=ALL-UNNAMED --add-exports java.desktop/sun.awt=ALL-UNNAMED -Djavax.net.ssl.trustStoreType=WINDOWS-ROOT -Dfile.encoding=UTF8 -jar "<CubeMX>\STM32CubeMX.exe" -q "<解析后的脚本>"
+  ```
+
+  runner 用 `Start-Process -Wait -PassThru` 等它结束并捕获退出码；一次生成约 25–30 秒。
+- **失败会大声报错**：CubeMX 退出码非 0、stderr 非空、输出里出现任何 `KO`、`OK` 数量不等于脚本命令数、没走到 `Bye bye`，runner 都会打印原因并以非 0 退出。注意 CubeMX 的 `-q` 即使某条命令返回 `KO` 进程退出码仍是 0，所以不能只看退出码。
+
+### 12.2 可重复性（实测）
+
+- 脚本是一组固定的赋值命令加 `project generate`，在已经配置好的工程上重复运行没有副作用。
+- 临时副本上连续运行三次：三次均退出 0、42/42 条命令 `OK`、0 条 `KO`；第三次运行后工程目录全部文件与第二次逐字节相同（固定点）。
+- 从旧基线第一次应用时，CubeMX 在首次运行中不会把 SPI5 写进 `ProjectManager.functionlistsort`；第二次运行加载工程后才补上 `7-MX_SPI5_Init-SPI5-false-HAL-true`，生成的全部文件与第一次相同，只有 `.ioc` 这一项变化。之后重复运行不再有变化。因此从更旧的基线迁移时建议连跑两次；对已提交的本基线，跑一次就是固定点。
+- CubeMX 的 `set ip parameters SPI5 "BaudRatePrescaler" ...` 不会在同一会话内重算派生项 `CalculateBaudRate`，所以模板在设置分频后又显式写入 `SPI5 "CalculateBaudRate" "21.0 MBits/s"`；CubeMX 加载工程时也会按 84 MHz / 4 算出同样值。`set pin "PC14"` 能匹配到引脚，但 `set gpio parameters` 要写 CubeMX 完整名 `"PC14/OSC32_IN"` / `"PC15/OSC32_OUT"`。
+
+### 12.3 应用后的验收
+
+```powershell
+python tools\check_cubemx.py
+```
+
+检查脚本会核对 §1–§6 和 §11 的全部项目，包括 SPI5 引脚/设置/21 MBits/s/无 DMA、各 GPIO 的 `.ioc` 与生成 `gpio.c`/`spi.c`/`main.h` 一致性、EXTI13 下降沿+上拉、EXTI15_10 的 1/0 优先级与使能、`HAL_SPI_MODULE_ENABLED`、`MX_SPI5_Init();`、MDK 工程包含 `spi.c`/`stm32f4xx_hal_spi.c`，以及 §7 的 `Application/User/App` 分组和 `../App/Inc`（缺失是 ERROR）。最后应输出 `All checks passed.`。
+
+然后编译：`UV4 -b MDK-ARM\ECG-Gen.uvprojx -j0` 应为 `0 Error(s), 0 Warning(s)`。硬件实测注意：本机上 `UV4 -f ...` 返回 0 且日志 `Programming Done.Verify OK.`，但目标会停在 Flash 算法里、外设仍未初始化（COM 口不应答）；烧录后需要对目标复位/重新上电让新固件从 `main()` 运行，再用 115200 8N1 打开 STM32 的 USB CDC 口做 `PING`/`GET` 验收。
