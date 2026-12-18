@@ -1,10 +1,16 @@
 # 在 STM32CubeMX 里正确配置 ECG-Gen
 
-目标：让 CubeMX 自己生成正确的 DAC + DMA + TIM6 + USB CDC 代码，**不手改 `.ioc`、不靠生成后脚本修补**。
+目标：让 CubeMX 自己生成正确的 DAC + DMA + TIM6 + USB CDC + 板载 UI 外设代码，**不手改 `.ioc`、不靠生成后脚本修补**。
 
-本文按 STM32CubeMX 6.18.x（STM32F429IGT6）的界面写。英文界面标签在括号里。
+> **当前流程（2026-12）：本工程的 CubeMX 改动只用命令行脚本模式应用，不再通过图形界面操作。** 日常只需在仓库根目录依次执行：
+>
+> 1. `pwsh -NoProfile -File tools\cubemx\apply.ps1` —— 无界面调用 CubeMX（`-q`），应用板载 UI 外设基线并重新生成代码（详见 §12）；
+> 2. `python tools\check_cubemx.py` —— 只读一致性检查，应输出 `All checks passed.`；
+> 3. 在 Keil 里编译 `MDK-ARM\ECG-Gen.uvprojx`（或按 §12.3 的命令行），应为 `0 Error(s), 0 Warning(s)`。
+>
+> **下文 §0–§6 的图形界面步骤只是给人工参考用的**：供需要按手册手工复现这些设置、或换了 CubeMX 版本要对照界面时查阅，不是本工程的日常操作流程。板载 UI 外设（SPI5 LCD、CH455 键盘/数码管、KEY1/KEY2）的精确数值见 §11，命令行流程与验收见 §12。
 
-> **当前基线（2026-12）：本工程已改为只用 CubeMX 命令行脚本模式应用和重新生成，不再使用 CubeMX 图形界面。** 实际操作见 §12；§1–§6 的界面步骤只作为需要人工复现时对照用的参考值。板载 UI 外设（SPI5 LCD、CH455 键盘/数码管、KEY1/KEY2）见 §11。
+本文的界面描述按 STM32CubeMX 6.18.x（STM32F429IGT6）写，英文界面标签在括号里；本工程实际使用的版本是 CubeMX 6.18.1（FW_F4 V1.28.3）。
 
 ---
 
@@ -177,27 +183,47 @@
 
 ---
 
-## 7. 在 Keil 工程里保留 App 源码（已实测：重新生成会保留）
+## 7. 在 Keil 工程里保留 App / Board 源码（自建分组和包含路径会被保留）
 
-**实测结论（CubeMX 6.18.1，2026-12-18）：CubeMX 重新生成 `MDK-ARM/ECG-Gen.uvprojx` 时会保留在 Keil 里手工创建的 `Application/User/App` 分组和 `../App/Inc` 包含路径。**
+**CubeMX 重新生成 `MDK-ARM/ECG-Gen.uvprojx` 时会保留在 Keil 里手工创建的分组和包含路径。** 当前工程里的自建项是：
 
-- 临时副本：连续用 `tools/cubemx/apply.ps1` 生成三次，三次之后该组（`ecg_engine.c`、`ecg_proto.c`、`ecg_templates.c`）和 C/C++ 的 `../App/Inc` 都还在；第三次生成后全部生成文件与第二次逐字节相同。
-- 真实工程：第一次重新生成后立即检查，`<GroupName>Application/User/App</GroupName>`、三个源文件和 `<IncludePath>...;../App/Inc</IncludePath>` 都在；第二次重新生成后再次检查，仍然都在。
+| 分组 | 源文件 |
+|---|---|
+| `Application/User/App` | `../App/Src/ecg_engine.c`、`../App/Src/ecg_proto.c`、`../App/Src/ecg_templates.c`、`../App/Src/ui.c` |
+| `Application/User/Board` | `../App/Src/board.c`、`../App/Drv/CH455/ch455.c`、`../App/Drv/IIC/myiic.c`、`../App/Drv/LCD/delay.c`、`../App/Drv/LCD/lcd.c`、`../App/Drv/LCD/lcd_init.c`、`../App/Drv/LCD/lcdfont.c` |
 
-所以**不需要 `tools/keil_add_app.py`**，正常重新生成不会丢 App 源码。注意 CubeMX 会整体重写 `ECG-Gen.uvprojx` / `ECG-Gen.uvoptx`（例如 `<Tag></Tag>` 变成 `<Tag />`、XML 声明变化），这是 CubeMX 自己的输出，不要手改；生成后运行 `python tools/check_cubemx.py`，如果该分组、三个源文件或 `../App/Inc` 缺失会直接报 **ERROR**（不再是警告）。
+C/C++ 的 Include Paths 在 CubeMX 生成项之外还有 `../App/Inc`、`../App/Drv/LCD`、`../App/Drv/CH455`、`../App/Drv/IIC`，供引擎/协议/UI 和移植的板载驱动使用。
 
-只有在将来换了 CubeMX 版本、检查脚本真的报这组 ERROR 时，才需要人工在 Keil 里补回（兜底步骤，当前流程用不到）：
+实测记录（CubeMX 6.18.1，2026-12-18）：
+
+- 临时副本：连续用 `tools/cubemx/apply.ps1` 生成三次，三次之后 `Application/User/App` 分组（当时包含 `ecg_engine.c`、`ecg_proto.c`、`ecg_templates.c` 三个源文件）和 C/C++ 的 `../App/Inc` 都还在；第三次生成后全部生成文件与第二次逐字节相同。
+- 真实工程：第一次重新生成后立即检查，`<GroupName>Application/User/App</GroupName>`、三个源文件和 `<IncludePath>...;../App/Inc</IncludePath>` 都在；第二次重新生成后再次检查，仍然都在。`ui.c`、`Application/User/Board` 分组、`board.c` 与 `../App/Drv/*` 包含路径是之后加入 Keil 工程的自建项，与上面两项属于同一类保留对象。
+
+所以**不需要额外的 Keil 补丁脚本**，正常重新生成不会丢 App / Board 源码。注意 CubeMX 会整体重写 `ECG-Gen.uvprojx` / `ECG-Gen.uvoptx`（例如 `<Tag></Tag>` 变成 `<Tag />`、XML 声明变化），这是 CubeMX 自己的输出，不要手改；生成后运行 `python tools/check_cubemx.py`，它会核对全部自建分组和包含路径并直接报 **ERROR**（不再是警告）：`Application/User/App` 分组的四个源文件（`ecg_engine.c`、`ecg_proto.c`、`ecg_templates.c`、`ui.c`）、`Application/User/Board` 分组的完整且精确的源文件集合（`board.c` 与 `App/Drv/` 下的移植驱动，缺少或多出都报错），以及 `../App/Inc`、`../App/Drv/LCD`、`../App/Drv/CH455`、`../App/Drv/IIC` 包含路径。
+
+只有在将来换了 CubeMX 版本、检查脚本真的报这组 ERROR，或 Keil 报缺 `ui.c` / `board.c` / `App/Drv` 下的源文件时，才需要人工在 Keil 里补回（兜底步骤，当前流程用不到）：
 
 1. 打开 `MDK-ARM/ECG-Gen.uvprojx`。
 2. **Project → Manage → Project Items… → Groups**：
-   - **New (Insert)** → 组名 `Application/User/App`
-   - 选中该组 → **Add Files…** → 加入：
+   - **New (Insert)** → 组名 `Application/User/App`，选中该组 → **Add Files…** → 加入：
      - `App/Src/ecg_engine.c`
      - `App/Src/ecg_proto.c`
      - `App/Src/ecg_templates.c`
+     - `App/Src/ui.c`
+   - 再 **New (Insert)** → 组名 `Application/User/Board`，加入：
+     - `App/Src/board.c`
+     - `App/Drv/CH455/ch455.c`
+     - `App/Drv/IIC/myiic.c`
+     - `App/Drv/LCD/delay.c`
+     - `App/Drv/LCD/lcd.c`
+     - `App/Drv/LCD/lcd_init.c`
+     - `App/Drv/LCD/lcdfont.c`
 3. **Options for Target → C/C++ → Include Paths**，添加：
    ```
    ..\App\Inc
+   ..\App\Drv\LCD
+   ..\App\Drv\CH455
+   ..\App\Drv\IIC
    ```
 4. 编译（F7）。
 
@@ -207,25 +233,51 @@
 
 ## 8. USER CODE 钩子（CubeMX 会保留）
 
-CubeMX 的 “Keep User Code” 会保留这些区域；如果重新建工程，把下面几处补上即可：
+CubeMX 的 “Keep User Code” 会保留这些区域；如果重新建工程，把下面几处补上即可。下面与当前的 `Core/Src/main.c`、`USB_DEVICE/App/usbd_cdc_if.c` 一致。
 
 `Core/Src/main.c`：
 ```c
 /* USER CODE BEGIN Includes */
+#include "board.h"
 #include "ecg_engine.h"
 #include "ecg_proto.h"
+#include "ui.h"
 /* USER CODE END Includes */
+
+/* USER CODE BEGIN SysInit */
+/* USB re-enumeration after reset. ... （详见 main.c 注释） */
+__HAL_RCC_GPIOA_CLK_ENABLE();
+{
+  GPIO_InitTypeDef GPIO_InitStruct = {0};
+  GPIO_InitStruct.Pin = GPIO_PIN_12;
+  GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_PP;
+  GPIO_InitStruct.Pull = GPIO_NOPULL;
+  GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
+  HAL_GPIO_Init(GPIOA, &GPIO_InitStruct);
+  HAL_GPIO_WritePin(GPIOA, GPIO_PIN_12, GPIO_PIN_RESET);
+}
+HAL_Delay(300);
+/* USER CODE END SysInit */
 
 /* USER CODE BEGIN 2 */
 EcgEngine_Init();
 EcgProto_Init();
-EcgEngine_Start();      /* TIM6 -> DAC1(PA4) DMA, 2 kSa/s */
+Board_Init();               /* CH455 keypad/7-seg + ST7789 (blocks ~1 s) */
+EcgUi_Init();
+EcgEngine_Start();          /* TIM6 -> DAC1(PA4) DMA, 2 kSa/s */
 /* USER CODE END 2 */
 
 /* USER CODE BEGIN 3 */
 EcgProto_Task();
+EcgUi_Task();
 /* USER CODE END 3 */
 ```
+
+- `USER CODE SysInit` 在 `SystemClock_Config()` 之后、外设初始化之前执行：把 PA12（USB D+）临时当推挽输出拉低 300 ms，强制主机断开旧会话；随后生成的 `MX_USB_DEVICE_Init()` 再把 PA12 配回 OTG_FS_DP，主机就会在每次复位后重新枚举出 COM 口，不需要拔插数据线。这段代码不能丢，也不能挪到 `MX_USB_DEVICE_Init()` 之后。
+- `USER CODE 2` 在生成的 `MX_GPIO_Init(); MX_DMA_Init(); MX_DAC_Init(); MX_TIM6_Init(); MX_USB_DEVICE_Init(); MX_SPI5_Init();` 之后执行：`EcgEngine_Init()` 需要 DAC/TIM6/DMA 已初始化，`Board_Init()` 需要 GPIO 已把 PC13/PC14/PC15 等配好（CH455 上电稳定 100 ms、CH455 初始化、ST7789 复位与初始化，合计阻塞约 1 s），`EcgEngine_Start()` 最后启动 TIM6 触发 DAC DMA。
+- 主循环里 `EcgProto_Task()` 负责 USB 命令/回复/遥测，`EcgUi_Task()` 负责键盘、LCD、数码管和波形扫描；两者都非阻塞。
+
+`App/Src/board.c` 重写了 HAL 的弱回调 `HAL_GPIO_EXTI_Callback(uint16_t gpio_pin)`（`CH455_INT_Pin` 触发时只置标志），`Core/Src/stm32f4xx_it.c` 里生成的 `EXTI15_10_IRQHandler` 负责调用 `HAL_GPIO_EXTI_IRQHandler(CH455_INT_Pin)`；它们位于用户代码/生成代码的对应位置，不需要额外的 USER CODE 钩子。
 
 `USB_DEVICE/App/usbd_cdc_if.c`：
 ```c
@@ -263,22 +315,23 @@ python tools/check_cubemx.py
 - TIM6 41/999
 - USB CDC、PA11/PA12、VBUS sensing OFF
 - NVIC DMA/OTG
-- USB 中间件文件存在
-- MDK 工程引用完整
-- 生成的 `main.c/dac.c/tim.c` 与 `.ioc` 一致
+- 板载 UI 外设基线（§11）：SPI5 只发主机 / PF9+PH6 / 21 Mbit/s / 无 DMA，PH7、PH13、PC13、PC14、PC15、PG6、PG7 的引脚模式与标签，EXTI15_10 的 1/0 优先级与使能，NVIC 中断集合
+- USB 中间件文件存在，HAL 模块宏（含 `HAL_SPI_MODULE_ENABLED`）已打开
+- MDK 工程引用完整（含 `spi.c`、`stm32f4xx_hal_spi.c`），自建的 `Application/User/App` 分组（`ecg_engine.c`、`ecg_proto.c`、`ecg_templates.c`、`ui.c`）、`Application/User/Board` 分组的完整源文件集合（`board.c` 与 `App/Drv/` 下的移植驱动，缺少或多余均为 ERROR，见 §7）以及 `../App/Inc`、`../App/Drv/LCD`、`../App/Drv/CH455`、`../App/Drv/IIC` 包含路径在重新生成后仍在
+- 生成的 `main.c/dac.c/tim.c/spi.c/gpio.c/main.h/stm32f4xx_it.c` 与 `.ioc` 一致
 
-全绿后再编译、烧录。
+全绿后再按 §12.3 编译、烧录并确认 CDC 口应答 `PING`。
 
 ---
 
-## 10. 临时手段已清理
+## 10. 早期临时手段已清理
 
-你按本文重新生成并确认后，已经删除了下面两处兜底，固件现在完全依赖 CubeMX 生成的配置：
+早期 MVP 阶段的两处兜底已经删除，固件现在完全依赖 CubeMX 生成的配置：
 
-1. ~~`tools/post_generate.py`~~：已删除，不再使用；
-2. ~~`App/Src/ecg_engine.c` 的 `EcgEngine_Start()` 里运行时强制 `DMA_CIRCULAR` 的代码~~：已删除。
+1. 生成后修补 `.ioc` / 生成代码的临时脚本：已删除，不再使用；
+2. `App/Src/ecg_engine.c` 的 `EcgEngine_Start()` 里运行时强制 `DMA_CIRCULAR` 的代码：已删除。
 
-当前 `dac.c` 的 `DMA_CIRCULAR` 由 CubeMX 正常生成，`docs/cubemx-setup.md` 就是以后重新生成时的操作依据。
+当前 `dac.c` 的 `DMA_CIRCULAR` 由 CubeMX 正常生成；以后重新生成只按 §12 的命令行流程执行。
 
 ---
 
@@ -380,6 +433,23 @@ pwsh -NoProfile -File tools\cubemx\apply.ps1
 python tools\check_cubemx.py
 ```
 
-检查脚本会核对 §1–§6 和 §11 的全部项目，包括 SPI5 引脚/设置/21 MBits/s/无 DMA、各 GPIO 的 `.ioc` 与生成 `gpio.c`/`spi.c`/`main.h` 一致性、EXTI13 下降沿+上拉、EXTI15_10 的 1/0 优先级与使能、`HAL_SPI_MODULE_ENABLED`、`MX_SPI5_Init();`、MDK 工程包含 `spi.c`/`stm32f4xx_hal_spi.c`，以及 §7 的 `Application/User/App` 分组和 `../App/Inc`（缺失是 ERROR）。最后应输出 `All checks passed.`。
+检查脚本会核对 §1–§6 的基线项（时钟、DAC/DMA/TIM6、USB CDC、工程设置）和 §11 的全部外设项，包括 SPI5 引脚/设置/21 MBits/s/无 DMA、各 GPIO 的 `.ioc` 与生成 `gpio.c`/`spi.c`/`main.h` 一致性、EXTI13 下降沿+上拉、EXTI15_10 的 1/0 优先级与使能、`HAL_SPI_MODULE_ENABLED`、`MX_SPI5_Init();`、MDK 工程包含 `spi.c`/`stm32f4xx_hal_spi.c`，以及 §7 的全部自建分组与包含路径：`Application/User/App`（`ecg_engine.c`、`ecg_proto.c`、`ecg_templates.c`、`ui.c`）、`Application/User/Board` 的精确源文件集合（`board.c` 与 `App/Drv/` 下的移植驱动，缺一个或多一个都报 ERROR）、`../App/Inc`、`../App/Drv/LCD`、`../App/Drv/CH455`、`../App/Drv/IIC`（缺失都报 ERROR）。最后应输出 `All checks passed.`。在 `main`（`74917db`）上当前输出即为 `All checks passed.`。
 
-然后编译：`UV4 -b MDK-ARM\ECG-Gen.uvprojx -j0` 应为 `0 Error(s), 0 Warning(s)`。硬件实测注意：本机上 `UV4 -f ...` 返回 0 且日志 `Programming Done.Verify OK.`，但目标会停在 Flash 算法里、外设仍未初始化（COM 口不应答）；烧录后需要对目标复位/重新上电让新固件从 `main()` 运行，再用 115200 8N1 打开 STM32 的 USB CDC 口做 `PING`/`GET` 验收。
+然后编译（PowerShell；直接 `& UV4.exe ...` 不会等待结束）：
+
+```powershell
+$p = Start-Process -FilePath 'C:\Keil_v5\UV4\UV4.exe' -ArgumentList '-b','MDK-ARM\ECG-Gen.uvprojx','-j0' -Wait -PassThru
+$p.ExitCode
+```
+
+构建结果看 `MDK-ARM\ECG-Gen\ECG-Gen.build_log.htm`（`-o` 指定的日志文件在本机不一定可靠写出）；`main` 上为 `0 Error(s), 0 Warning(s)`（ARMCC 5.06）。退出码 0 = 无错误无警告，1 = 有警告，2 = 有错误。
+
+烧录、复位与 `PING` 验收（在仓库根目录）：
+
+```powershell
+python tools\board\flash_reset.py
+```
+
+它先用 Keil 下载（`UV4 -f MDK-ARM\ECG-Gen.uvprojx -j0`），然后通过 CMSIS-DAP 适配器向目标写 `SYSRESETREQ` 复位，最后最多等 15 s（`--timeout`）让固件的 USB CDC 端口（VID 0483 / PID 5740）出现并以 115200 8N1 发 `PING`、收到 `OK PONG` 才算成功（退出码 0）。注意：本机上 `UV4 -f ...` 返回 0 且日志 `Programming Done.Verify OK.`，但目标会停在 Flash 算法里、外设仍未初始化（COM 口不应答），所以必须复位让新固件从 `main()` 运行；`--reset-only` 只做复位和 `PING` 等待，不烧录，`-v` 打印细节。脚本需要 `pyserial` 与 `hidapi`（python-hid）。
+
+复位后固件启动时会在 `USER CODE SysInit` 里把 USB D+（PA12）拉低 300 ms 强制主机重新枚举，所以 Windows 上 COM 口自动回来，不需要拔插数据线；PC 端需要装 ST 的 STM32 Virtual COM Port 驱动，设备显示为“USB 串行设备”。2026-12-18 在真实板卡上用自动化测试确认的是：烧录后启动、USB 重新枚举、`PING`/`GET`/`SEQ`/`UI`/`KEY`、400 样本/秒遥测、暂停衰减到偏置电平、自定义序列编辑往返以及 2 分钟稳定运行；LCD 实拍、物理按键、数码管和 PA4 示波器波形尚未经人工确认，核对清单见仓库根目录 `README.md` 的「真机验证状态」。

@@ -401,19 +401,44 @@ def check_generated(cfg):
     for path in ("../Core/Src/spi.c", "../Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_spi.c"):
         must(uv, f"<FilePath>{path}</FilePath>", f"MDK project does not reference {path}")
 
-    # Self-created Keil group + include path must survive CubeMX regeneration.
-    # Both are errors: firmware cannot build without App sources / ../App/Inc.
+    # Self-created Keil groups + include paths must survive CubeMX regeneration.
+    # All are errors: firmware cannot build without App/Board sources, the
+    # ported drivers or their include directories.
     app_group = re.search(r"<GroupName>Application/User/App</GroupName>(.*?)</Group>", uv, re.S)
     if not app_group:
         fail("MDK project: group 'Application/User/App' is missing after regeneration")
     else:
         for src in ("../App/Src/ecg_engine.c", "../App/Src/ecg_proto.c",
-                    "../App/Src/ecg_templates.c"):
+                    "../App/Src/ecg_templates.c", "../App/Src/ui.c"):
             if f"<FilePath>{src}</FilePath>" not in app_group.group(1):
                 fail(f"MDK project: group 'Application/User/App' does not contain {src}")
-    include_paths = re.findall(r"<IncludePath>([^<]*)</IncludePath>", uv)
-    if not any("../App/Inc" in p.split(";") for p in include_paths):
-        fail("MDK project: ../App/Inc is missing from IncludePath after regeneration")
+
+    # Board group: board.c plus the ported drivers under App/Drv/**, exactly
+    # the files the current project lists (no missing and no extra source).
+    expected_board_src = {
+        "../App/Src/board.c",
+        "../App/Drv/CH455/ch455.c",
+        "../App/Drv/IIC/myiic.c",
+        "../App/Drv/LCD/delay.c",
+        "../App/Drv/LCD/lcd.c",
+        "../App/Drv/LCD/lcd_init.c",
+        "../App/Drv/LCD/lcdfont.c",
+    }
+    board_group = re.search(r"<GroupName>Application/User/Board</GroupName>(.*?)</Group>", uv, re.S)
+    if not board_group:
+        fail("MDK project: group 'Application/User/Board' is missing after regeneration")
+    else:
+        board_src = set(re.findall(r"<FilePath>([^<]+)</FilePath>", board_group.group(1)))
+        for src in sorted(expected_board_src - board_src):
+            fail(f"MDK project: group 'Application/User/Board' does not contain {src}")
+        for src in sorted(board_src - expected_board_src):
+            fail(f"MDK project: group 'Application/User/Board' has unexpected source {src}")
+
+    include_paths = {p for value in re.findall(r"<IncludePath>([^<]*)</IncludePath>", uv)
+                     for p in value.split(";")}
+    for path in ("../App/Inc", "../App/Drv/LCD", "../App/Drv/CH455", "../App/Drv/IIC"):
+        if path not in include_paths:
+            fail(f"MDK project: {path} is missing from IncludePath after regeneration")
 
 
 def main() -> int:
