@@ -3,7 +3,7 @@
 基于 **STM32F429IGT6** 的脱机 + 联机双模心电（ECG）信号发生器，面向高校电子学实验教学与单片机心电软件调试：一块 STM32F429 开发板运行 ECG-Gen，经 DAC 引脚 **PA4** 与 **GND** 直接接到待测开发板的 ADC 输入（如 **PC2**），即可在无需模拟前端和真人电极的情况下，稳定复现多种真实心律失常波形、宽范围心率、幅度/偏置变化、50 Hz 工频干扰以及任意自定义波形。
 
 > 固件版本：**ECG-Gen 1.1**（串口 `INFO` 返回 `ECG-Gen 1.1 ... proto=2`）。  
-> 如需制作面向学生的 1–2 页简明操作卡/PDF，可直接摘录本文档第 1–5 节（硬件接线、快速开始、板上操作、WebUI 与自定义波形）。
+> **面向学生的 3 页简明上手手册**：可直接分发打印版 PDF [**`docs/ECG-Gen-使用手册.pdf`**](docs/ECG-Gen-使用手册.pdf)（源文件见 [`docs/user-guide.md`](docs/user-guide.md)）。
 
 ---
 
@@ -48,7 +48,7 @@
 | MCU | STM32F429IGT6（LQFP176） | 25 MHz HSE → 168 MHz SYSCLK / 48 MHz USB | 1 MiB Flash，192 KiB IRAM1 |
 | **USB 虚拟串口（通信口）** | **顶部 `USB2`（`STM-USB`）** | `PA11` = `OTG_FS_DM`，`PA12` = `OTG_FS_DP`（Device Only，无 VBUS 检测） | 连接电脑使用 WebUI / 串口助手；上电时自动拉低 PA12 300 ms 强制主机重新枚举 |
 | **调试烧录口** | **底部 `USB1`（`DAP-LINK`）** | 板载 CMSIS-DAP（SWD，USB HID `0xC251:0xF001`）+ USART3 | 用于 Keil 烧录、复位与供电 |
-| **模拟心电输出** | **`PA4`** + **`GND`** | `DAC1_OUT1`（12-bit，单端 0–3.3 V，Output Buffer 开） | TIM6 2 kHz 触发 + DMA1 Stream5 Circular |
+| **模拟心电输出** | **`JD2` 黄色排母：`14` 脚 = `PA4`，`23/24` 脚（最左两孔）与 `3` 脚（上排右数第 2 孔）= `GND`** | `DAC1_OUT1`（12-bit，单端 0–3.3 V，Output Buffer 开） | TIM6 2 kHz 触发 + DMA1 Stream5 Circular |
 | 1.3" 彩色 LCD | ST7789 240×240 | SPI5 只发主机（21 Mbit/s，无 DMA）：`PF9` = MOSI，`PH6` = SCK，`PH7` = `LCD_DC`，`PH13` = `LCD_RST` | **背光由硬件直连常亮**（无 MCU 控制引脚） |
 | 4×4 矩阵键盘 & 数码管 | LCD 下方 `KEY1`–`KEY16` + 4 位七段数码管 | CH455 芯片，软件 I2C（`PC14` = SCL，`PC15` = SDA），`PC13` = `CH455_INT`（EXTI13 下降沿，上拉） | 行优先编号 `KEY1`–`KEY16` |
 | 独立微调按键 | 数码管下方（从左至右：`RESET1`、`KEY18`、`KEY17`） | **`KEY18`（左）= `PG7`**（CubeMX 标签 `KEY2`）→ **`-`（减）**；**`KEY17`（右）= `PG6`**（CubeMX 标签 `KEY1`）→ **`+`（加）** | 低有效，内部上拉，20 ms 消抖，支持长按连发 |
