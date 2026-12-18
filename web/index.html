@@ -188,6 +188,112 @@
   footer a:hover { text-decoration: underline; }
   footer code { font-family: Consolas, "Cascadia Mono", monospace; font-size: 11.5px; color: #b8c9d8; }
 
+  [hidden] { display: none !important; }
+
+  /* Arbitrary waveform mode */
+  .arb-mode-note {
+    margin: 0 0 12px; padding: 9px 11px; border-radius: 10px;
+    background: rgba(240,180,90,.12); border: 1px solid rgba(240,180,90,.55);
+    color: #ffd79a; font-size: 12px; line-height: 1.6; font-weight: 600;
+  }
+  #controlPanel.arb-dimmed .builtin-control { opacity: .36; filter: saturate(.62); }
+  #controlPanel.arb-dimmed .builtin-control input,
+  #controlPanel.arb-dimmed .builtin-control select { cursor: not-allowed; }
+  #presetBar.arb-dimmed { opacity: .36; }
+  #presetBar.arb-dimmed .preset-btn { cursor: not-allowed; }
+  #btnPushAll:disabled { opacity: .4; }
+  .monitor.arb-active {
+    border-color: rgba(240,180,90,.75);
+    box-shadow: 0 0 0 1px rgba(240,180,90,.25), 0 0 28px rgba(240,180,90,.08);
+  }
+  .arb-live-banner {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    margin: 0 0 12px; padding: 10px 12px; border-radius: 12px;
+    background: linear-gradient(90deg, rgba(78,201,168,.18), rgba(240,180,90,.16));
+    border: 1px solid rgba(240,180,90,.7);
+    color: #ffe6bf; font-size: 13px; line-height: 1.55; font-weight: 600;
+  }
+  .arb-live-dot {
+    width: 9px; height: 9px; border-radius: 50%; flex: 0 0 auto;
+    background: var(--accent-2); box-shadow: 0 0 0 4px rgba(240,180,90,.18);
+    animation: pulseArb 1.4s ease-in-out infinite;
+  }
+  @keyframes pulseArb { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+  @media (prefers-reduced-motion: reduce) { .arb-live-dot { animation: none; } }
+  .arb-banner-text { flex: 1 1 260px; min-width: 0; }
+  .arb-exit-btn {
+    flex: 0 0 auto; padding: 7px 12px; font-size: 12.5px; font-weight: 700;
+    background: var(--accent-2); border-color: var(--accent-2); color: #2b1a00;
+  }
+  .arb-exit-btn:hover { background: #ffc978; border-color: #ffc978; }
+
+  .arb-panel-head {
+    display: flex; align-items: baseline; justify-content: space-between;
+    gap: 10px; flex-wrap: wrap; margin-bottom: 14px;
+  }
+  .arb-panel-head h2 { margin: 0; }
+  .arb-subtitle { color: var(--muted); font-size: 12px; }
+  .arb-block { margin-top: 14px; }
+  .arb-block:first-of-type { margin-top: 0; }
+  .arb-block-title {
+    font-size: 11px; color: var(--muted); letter-spacing: 1px;
+    text-transform: uppercase; margin-bottom: 8px; font-weight: 600;
+  }
+  .arb-examples { display: flex; flex-wrap: wrap; gap: 7px; }
+  .arb-examples button {
+    padding: 6px 11px; font-size: 12.5px; border-radius: 999px; color: #cfdae5;
+  }
+  .arb-examples button:hover { transform: none; border-color: #48627a; }
+  .arb-toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .arb-toolbar button { padding: 7px 11px; font-size: 12.5px; }
+  .arb-toolbar button.copied {
+    background: #24443c; border-color: #3f8f79; color: #bdf3e3;
+  }
+  .arb-file-input { display: none; }
+  #arbPreview {
+    width: 100%; height: auto; border-radius: 11px; border: 1px solid var(--line);
+    background: #0b131b; box-shadow: inset 0 0 0 1px rgba(0,0,0,.25);
+  }
+  .arb-meta {
+    margin-top: 8px; font-size: 12px; color: #cfdae5; line-height: 1.65;
+    font-variant-numeric: tabular-nums; overflow-wrap: anywhere;
+  }
+  .arb-notice {
+    margin-top: 6px; padding: 7px 10px; border-radius: 8px; font-size: 12px; line-height: 1.55;
+    background: rgba(240,180,90,.12); border: 1px solid rgba(240,180,90,.5); color: #ffd79a;
+  }
+  .arb-error {
+    margin-top: 6px; padding: 7px 10px; border-radius: 8px; font-size: 12px; line-height: 1.55;
+    background: rgba(239,107,107,.1); border: 1px solid rgba(239,107,107,.5); color: #ffb4b4;
+    font-family: Consolas, "Cascadia Mono", monospace; overflow-wrap: anywhere; white-space: pre-wrap;
+  }
+  .arb-textarea {
+    width: 100%; min-height: 160px; max-height: 420px; resize: vertical; margin-top: 12px;
+    font: 12px/1.55 Consolas, "Cascadia Mono", monospace; padding: 10px 12px; border-radius: 10px;
+    border: 1px solid var(--line); background: rgba(9,15,21,.62); color: #d7e3ee; tab-size: 2;
+  }
+  .arb-textarea::placeholder { color: #6f8294; }
+  .arb-textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 2px rgba(78,201,168,.15); }
+  .arb-actions { display: flex; flex-wrap: wrap; gap: 9px; align-items: center; margin-top: 12px; }
+  .arb-actions button { padding: 9px 14px; font-size: 13px; }
+  #btnArbExit { border-color: rgba(240,180,90,.55); color: #ffd79a; }
+  #btnArbExit:hover { border-color: var(--accent-2); }
+  .arb-progress { margin-top: 10px; }
+  .arb-progress-track {
+    height: 9px; border-radius: 999px; background: rgba(9,15,21,.6);
+    border: 1px solid var(--line); overflow: hidden;
+  }
+  .arb-progress-fill {
+    height: 100%; width: 0%; border-radius: 999px;
+    background: linear-gradient(90deg, var(--accent), var(--accent-2));
+    transition: width .12s linear;
+  }
+  .arb-progress-text { margin-top: 5px; font-size: 12px; color: #bfe9dc; font-variant-numeric: tabular-nums; }
+  .arb-msg { margin-top: 8px; font-size: 12px; line-height: 1.55; min-height: 18px; color: var(--muted); overflow-wrap: anywhere; }
+  .arb-msg.ok { color: #8fe3c8; }
+  .arb-msg.err { color: #ff9e9e; }
+  .arb-msg.info { color: var(--accent-2); }
+
   @media (max-width: 720px) {
     header { padding: 14px 16px; flex-wrap: wrap; gap: 12px; }
     main { padding: 14px 14px 24px; }
@@ -210,10 +316,11 @@
 </header>
 
 <main>
-  <aside class="card">
+  <aside class="card" id="controlPanel">
     <h2>控制</h2>
+    <div class="arb-mode-note" id="arbLeftNote" hidden>当前为自定义波形直通模式，退出后恢复内置调节</div>
 
-    <div class="control">
+    <div class="control builtin-control" id="rhythmControl">
       <div class="row"><label for="rhythm">心电节律</label><span class="value" id="rhythmLabel">正常窦性</span></div>
       <select id="rhythm">
         <option value="normal">正常窦性心律</option>
@@ -227,7 +334,7 @@
       </select>
     </div>
 
-    <div class="control" id="hrControl">
+    <div class="control builtin-control" id="hrControl">
       <div class="row"><label for="hr">心率 HR</label><span class="value"><span id="hrVal">75</span> bpm</span></div>
       <div class="slider-line">
         <input type="range" id="hr" min="15" max="300" step="1" value="75" aria-label="心率滑块 (bpm)">
@@ -236,7 +343,7 @@
       <div class="hint" id="hrHint">改变 R-R 间期；心拍形态保持原始记录时长。</div>
     </div>
 
-    <div class="control" id="ampControl">
+    <div class="control builtin-control" id="ampControl">
       <div class="row"><label for="amp">幅度 AMP</label><span class="value"><span id="ampVal">3.00</span> Vpp</span></div>
       <div class="slider-line">
         <input type="range" id="amp" min="0.1" max="3.3" step="0.05" value="3" aria-label="幅度滑块 (Vpp)">
@@ -245,7 +352,7 @@
       <div class="hint">DAC 单端 0–3.3 V；幅度按所选节律的峰-峰值缩放。</div>
     </div>
 
-    <div class="control" id="biasControl">
+    <div class="control builtin-control" id="biasControl">
       <div class="row"><label for="bias">直流偏置 BIAS</label><span class="value"><span id="biasVal">1.65</span> V</span></div>
       <div class="slider-line">
         <input type="range" id="bias" min="0" max="3.3" step="0.05" value="1.65" aria-label="直流偏置滑块 (V)">
@@ -254,7 +361,7 @@
       <div class="hint">峰峰值摆动的直流中心（默认 1.65 V）。偏置离中心过远时波形会触及 0 / 3.3 V 电轨而削顶。</div>
     </div>
 
-    <div class="control" id="humControl">
+    <div class="control builtin-control" id="humControl">
       <div class="row"><label for="hum">50 Hz 工频干扰 HUM</label><span class="value"><span id="humVal">0.00</span> Vpp</span></div>
       <div class="slider-line">
         <input type="range" id="hum" min="0" max="3.3" step="0.05" value="0" aria-label="50 Hz 工频干扰滑块 (Vpp)">
@@ -263,7 +370,7 @@
       <div class="hint">50.00 Hz 正弦（2 kSa/s，每周期 40 点）叠加在 ECG 上；与 ECG 幅度独立，总摆幅超过 0–3.3 V 会削顶。</div>
     </div>
 
-    <div class="control disabled" id="ciControl">
+    <div class="control disabled builtin-control" id="ciControl">
       <div class="row"><label for="ci">联律间期 CI <span class="ci-state-tag" id="ciStateTag">生效中</span></label><span class="value"><span id="ciVal">400</span> ms</span></div>
       <div class="slider-line">
         <input type="range" id="ci" min="150" max="1500" step="10" value="400" aria-label="联律间期滑块 (ms)" disabled>
@@ -306,7 +413,12 @@
   </aside>
 
   <div class="main-col">
-    <section class="card monitor">
+    <section class="card monitor" id="monitorCard">
+      <div class="arb-live-banner monitor-arb-banner" id="arbMonitorBanner" role="status" hidden>
+        <span class="arb-live-dot" aria-hidden="true"></span>
+        <span class="arb-banner-text" id="arbMonitorBannerText"></span>
+        <button type="button" class="arb-exit-btn" id="btnArbExitBanner">退出自定义波形</button>
+      </div>
       <div class="monitor-head">
         <div class="stats">
           <div class="stat"><div class="k">心率</div><div class="v"><span id="statHr">75</span> <small>bpm</small></div></div>
@@ -337,6 +449,59 @@
         <span id="fpsLabel">—</span>
       </div>
     </section>
+
+    <section class="card arb-panel" id="arbPanel" aria-labelledby="arbTitle">
+      <div class="arb-live-banner" id="arbCardBanner" role="status" hidden>
+        <span class="arb-live-dot" aria-hidden="true"></span>
+        <span class="arb-banner-text" id="arbCardBannerText"></span>
+        <button type="button" class="arb-exit-btn" id="btnArbExitCard">退出自定义波形</button>
+      </div>
+      <div class="arb-panel-head">
+        <h2 id="arbTitle">自定义波形（纯 RAM 直通循环）</h2>
+        <span class="arb-subtitle">JSON 导入 · 本地预览 · 上传到 STM32 循环回放</span>
+      </div>
+
+      <div class="arb-block">
+        <div class="arb-block-title">内置示教示例</div>
+        <div class="arb-examples" id="arbExamples" role="group" aria-label="内置示教示例">
+          <button type="button" data-arb-example="st_elevation">ST 段抬高（心梗）</button>
+          <button type="button" data-arb-example="flutter">房扑锯齿波</button>
+          <button type="button" data-arb-example="vf">室颤（VF）</button>
+          <button type="button" data-arb-example="sine">1 Hz 标准正弦</button>
+        </div>
+      </div>
+
+      <div class="arb-block">
+        <div class="arb-block-title">导入 / 导出 / AI 提示词</div>
+        <div class="arb-toolbar">
+          <button type="button" id="btnArbImport">导入 JSON 文件</button>
+          <input type="file" id="arbFileInput" class="arb-file-input" accept=".json,application/json" aria-label="选择 JSON 波形文件">
+          <button type="button" id="btnArbExport">导出当前 JSON</button>
+          <button type="button" id="btnArbCopyPrompt">复制 AI 生成提示词</button>
+        </div>
+      </div>
+
+      <div class="arb-block">
+        <div class="arb-block-title">本地预览与编辑</div>
+        <canvas id="arbPreview" width="1000" height="220" aria-label="自定义波形本地预览"></canvas>
+        <div class="arb-meta" id="arbMeta">等待载入波形 JSON…</div>
+        <div class="arb-notice" id="arbNotice" hidden></div>
+        <div class="arb-error" id="arbError" role="alert" hidden></div>
+        <textarea id="arbText" class="arb-textarea" spellcheck="false" autocomplete="off" aria-label="自定义波形 JSON" placeholder='{"name":"示例","fs":500,"unit":"V","samples":[1.65, 1.80, 1.65]}'></textarea>
+      </div>
+
+      <div class="arb-actions">
+        <button type="button" id="btnArbPush" class="primary">推送并循环播放</button>
+        <button type="button" id="btnArbCancel" hidden>取消上传</button>
+        <button type="button" id="btnArbExit">退出自定义</button>
+      </div>
+      <div class="hint" id="arbConnectHint">未连接设备：请先点击右上角「连接设备」后再推送自定义波形。</div>
+      <div class="arb-progress" id="arbProgress" hidden>
+        <div class="arb-progress-track"><div class="arb-progress-fill" id="arbProgressFill"></div></div>
+        <div class="arb-progress-text" id="arbProgressText"></div>
+      </div>
+      <div class="arb-msg" id="arbMsg" role="status"></div>
+    </section>
   </div>
 </main>
 
@@ -362,6 +527,15 @@
   const CLIP_EPS = 1e-6;
   const PARAM_DEBOUNCE_MS = 90;
 
+  // Arbitrary waveform (pure RAM loop playback) protocol limits
+  const ARB_DEFAULT_FS = 500;
+  const ARB_MIN_FS = 50;
+  const ARB_MAX_FS = 2000;
+  const ARB_MAX_POINTS = 32000;
+  const ARB_CHUNK_SIZE = 48;       // samples per ARB DATA line (48 * 3 = 144 hex chars)
+  const ARB_CMD_TIMEOUT_MS = 2500; // stop-and-wait reply timeout per ARB command
+  const ARB_PREVIEW_DEBOUNCE_MS = 220;
+
   const $ = (id) => document.getElementById(id);
   const els = {
     canvas: $("ecg"),
@@ -384,6 +558,20 @@
     statRhythm: $("statRhythm"), statHum: $("statHum"),
     clipBadge: $("clipBadge"), streamPill: $("streamPill"),
     presetBar: $("presetBar"), fpsLabel: $("fpsLabel"),
+    controlPanel: $("controlPanel"), monitorCard: $("monitorCard"), arbLeftNote: $("arbLeftNote"),
+    arbExamples: $("arbExamples"),
+    btnArbImport: $("btnArbImport"), arbFileInput: $("arbFileInput"),
+    btnArbExport: $("btnArbExport"), btnArbCopyPrompt: $("btnArbCopyPrompt"),
+    arbPreview: $("arbPreview"), arbMeta: $("arbMeta"), arbNotice: $("arbNotice"),
+    arbError: $("arbError"), arbText: $("arbText"),
+    btnArbPush: $("btnArbPush"), btnArbCancel: $("btnArbCancel"), btnArbExit: $("btnArbExit"),
+    arbConnectHint: $("arbConnectHint"), arbProgress: $("arbProgress"),
+    arbProgressFill: $("arbProgressFill"), arbProgressText: $("arbProgressText"),
+    arbMsg: $("arbMsg"),
+    arbMonitorBanner: $("arbMonitorBanner"), arbMonitorBannerText: $("arbMonitorBannerText"),
+    btnArbExitBanner: $("btnArbExitBanner"),
+    arbCardBanner: $("arbCardBanner"), arbCardBannerText: $("arbCardBannerText"),
+    btnArbExitCard: $("btnArbExitCard"),
   };
 
   const RHYTHM_NAMES = {
@@ -426,6 +614,12 @@
     head: 0, count: 0,
     lastRx: 0, lastDraw: 0, frames: 0,
     writeChain: Promise.resolve(),
+    // arbitrary waveform state
+    arbActive: false, arbLen: 0, arbFs: 0, arbName: "",
+    arbWave: null, arbError: "",
+    arbUploading: false, arbUploadCancelled: false,
+    arbUploadProgress: { written: 0, total: 0 },
+    arbWaiter: null,
   };
 
   // ---------------- generic helpers ----------------
@@ -532,7 +726,8 @@
   }
 
   function updateClipUI() {
-    const clip = isClipping(state.bias, state.amp, state.hum);
+    // 自定义波形直通模式不叠加内置幅度/偏置/工频，因此不显示内置削顶告警。
+    const clip = !state.arbActive && isClipping(state.bias, state.amp, state.hum);
     els.clipBadge.classList.toggle("show", clip);
     els.clipWarn.classList.toggle("show", clip);
     if (clip) {
@@ -548,14 +743,17 @@
   }
 
   function updateCiUI() {
-    const active = CI_RHYTHMS.has(state.rhythm);
+    const locked = !!state.arbActive;
+    const active = !locked && CI_RHYTHMS.has(state.rhythm);
     els.ciControl.classList.toggle("disabled", !active);
     els.ciControl.classList.toggle("enabled", active);
     els.ci.disabled = !active;
     els.ciNum.disabled = !active;
-    els.ciHint.textContent = active
-      ? "正常拍后提前出现的早搏间期（150–1500 ms），受 80% R-R 上限约束。"
-      : "仅二联律 / 三联律 / 成对室早生效";
+    els.ciHint.textContent = locked
+      ? "当前为自定义波形直通模式，退出后恢复内置调节。"
+      : active
+        ? "正常拍后提前出现的早搏间期（150–1500 ms），受 80% R-R 上限约束。"
+        : "仅二联律 / 三联律 / 成对室早生效";
     const info = effectiveCiInfo(state.hr, state.ci);
     els.ciEff.textContent = "有效值 = " + fmtMs(info.eff) + " ms";
     if (info.truncated) {
@@ -612,6 +810,7 @@
     updateClipUI();
     updateCiUI();
     updatePresetHighlight();
+    updateArbUI();
   }
 
   function renderDeviceInfo() {
@@ -638,10 +837,11 @@
   const textEncoder = new TextEncoder();
   const textDecoder = new TextDecoder();
 
-  async function send(cmd) {
+  async function send(cmd, opts) {
     if (!state.writer) return false;
     const command = String(cmd == null ? "" : cmd).trim();
     if (!command) return false;
+    const quiet = !!(opts && opts.quiet);
     const writer = state.writer;
     const data = textEncoder.encode(command + "\r\n");
     const entry = { cmd: command };
@@ -660,7 +860,7 @@
       });
     try {
       await state.writeChain;
-      logLine("> " + command, "cmd");
+      if (!quiet) logLine("> " + command, "cmd");
       return true;
     } catch (err) {
       logLine("! 发送失败: " + (err && err.message ? err.message : err), "err");
@@ -691,10 +891,11 @@
         .map((v) => "0x" + Number(v).toString(16).padStart(4, "0")).join(":");
       els.portLabel.textContent = usb ? "已连接 " + usb : "已连接";
       renderDeviceInfo();
-      logLine("// 已打开串口 " + (usb || "") + "（只读连接：发送 INFO / GET，不下发 SET）");
+      logLine("// 已打开串口 " + (usb || "") + "（只读连接：发送 INFO / GET / ARB，不下发 SET）");
       // 连接时只读取设备状态，不下发 SET，避免覆盖板上调好的参数。
       send("INFO");
       send("GET");
+      send("ARB");
       updateStats();
       readLoop(port);
     } catch (err) {
@@ -712,7 +913,15 @@
     state.disconnecting = true;
     state.reading = false;
     clearAllParamTimers();
+    rejectArbWaiter(new Error("串口已断开"));
     state.outstandingCmds = [];
+    state.arbActive = false;
+    state.arbLen = 0;
+    state.arbFs = 0;
+    state.arbName = "";
+    state.arbUploading = false;
+    state.arbUploadCancelled = false;
+    state.arbUploadProgress = { written: 0, total: 0 };
     try { if (state.reader) await state.reader.cancel(); } catch (_) {}
     try { if (state.writer) state.writer.releaseLock(); } catch (_) {}
     try { if (state.port) await state.port.close(); } catch (_) {}
@@ -777,13 +986,16 @@
     if (raw.startsWith("OK")) {
       // Every firmware command produces exactly one OK/ERR reply line.
       if (state.outstandingCmds.length > 0) state.outstandingCmds.shift();
-      logLine("< " + raw);
+      // ARB DATA acks are high-frequency during upload; progress is shown in the panel instead of spamming the log.
+      if (!(state.arbUploading && /^OK\s+arb\s+rx=/i.test(raw))) logLine("< " + raw);
       routeOk(raw);
+      settleArbWaiterOk(raw);
       return;
     }
     if (raw.startsWith("ERR")) {
       logLine("< " + raw, "err");
       if (state.outstandingCmds.length > 0) state.outstandingCmds.shift();
+      settleArbWaiterErr(raw);
       return;
     }
     logLine("< " + raw);
@@ -815,6 +1027,7 @@
     if (body.startsWith("commands:")) return;
     if (body.startsWith("key=")) return;
     if (/^ui(?:\s|$)/.test(body)) { state.ui = parseKv(body); return; }
+    if (/^arb(?:\s|$)/.test(body)) { handleArbOk(body); return; }
     if (!body.includes("=") && /^[A-Za-z]+(?:,[A-Za-z]+)*$/.test(body)) {
       const keys = body.split(",");
       if (keys.every((k) => hasOwn(RHYTHM_NAMES, k))) {
@@ -823,6 +1036,35 @@
       }
     }
     parseGet(body);
+  }
+
+  // 解析 ARB 相关 OK 回复：
+  //   OK arb active=<0|1> len=<n> fs=<x.x>   （ARB 查询 / ARB END / ARB STOP）
+  //   OK arb begin len=<n> fs=<x.x>           （ARB BEGIN）
+  //   OK arb rx=<written>/<total>             （ARB DATA，由等待器消费，不进入日志）
+  function handleArbOk(body) {
+    if (/^arb\s+begin(?:\s|$)/i.test(body)) return;
+    if (/^arb\s+rx=/i.test(body)) return;
+    const kv = parseKv(body);
+    if (!("active" in kv)) return;
+    const b = parseBool(kv.active);
+    if (b === null) return;
+    let changed = b !== state.arbActive;
+    state.arbActive = b;
+    if ("len" in kv) {
+      const len = Number(kv.len);
+      if (Number.isFinite(len) && len >= 0) {
+        const nextLen = Math.round(len);
+        if (nextLen !== state.arbLen) { state.arbLen = nextLen; changed = true; }
+      }
+    }
+    if ("fs" in kv) {
+      const fs = Number(kv.fs);
+      if (Number.isFinite(fs) && fs > 0) {
+        if (fs !== state.arbFs) { state.arbFs = fs; changed = true; }
+      }
+    }
+    if (changed) updateStats();
   }
 
   function parseInfo(body) {
@@ -877,6 +1119,15 @@
       const b = parseBool(kv.stream);
       if (b !== null) { state.streaming = b; changed = true; }
     }
+    if ("arb" in kv) {
+      const b = parseBool(kv.arb);
+      if (b !== null && b !== state.arbActive) {
+        // 例如板上按任意键退出自定义模式后，下一次 GET 返回 arb=0，页面立即恢复内置控制态。
+        if (!b) { state.arbLen = 0; state.arbFs = 0; state.arbName = ""; }
+        state.arbActive = b;
+        changed = true;
+      }
+    }
     if (changed) updateStats();
     return true;
   }
@@ -887,9 +1138,10 @@
       logLine("! 未连接：无法读取设备状态", "err");
       return false;
     }
-    logLine("// 读取设备状态 (INFO + GET)", "note");
+    logLine("// 读取设备状态 (INFO + GET + ARB)", "note");
     send("INFO");
     send("GET");
+    send("ARB");
     return true;
   }
 
@@ -950,6 +1202,846 @@
       logLine("// 未连接：预设「" + preset.label + "」仅在本地预览，未下发", "note");
     }
     return true;
+  }
+
+  // ---------------- arbitrary waveform (JSON -> 12-bit DAC loop) ----------------
+  let arbPreviewTimer = 0;
+  let arbCopyResetTimer = 0;
+
+  function formatFsLabel(fs) {
+    const n = Number(fs);
+    if (!Number.isFinite(n) || n <= 0) return "?";
+    return String(Number(n.toFixed(3)));
+  }
+
+  function formatDurationLabel(sec) {
+    const n = Number(sec);
+    if (!Number.isFinite(n) || n < 0) return "—";
+    return String(Number(n.toFixed(4)));
+  }
+
+  function resampleLinear(samples, srcFs, dstFs) {
+    const srcN = samples.length;
+    const dstN = Math.max(1, Math.round(srcN * dstFs / srcFs));
+    if (srcN <= 1) return [samples[0]];
+    const out = new Array(dstN);
+    const ratio = srcFs / dstFs;
+    for (let i = 0; i < dstN; i++) {
+      const pos = i * ratio;
+      const i0 = Math.floor(pos);
+      if (i0 >= srcN - 1) {
+        out[i] = samples[srcN - 1];
+        continue;
+      }
+      const frac = pos - i0;
+      out[i] = samples[i0] * (1 - frac) + samples[i0 + 1] * frac;
+    }
+    return out;
+  }
+
+  // Parse generic JSON waveform spec -> 12-bit DAC codes + preview metadata.
+  // Accepts a JSON string or an already-parsed value. Throws Error with a clear message on invalid input.
+  function parseWaveJson(input) {
+    let data;
+    if (typeof input === "string") {
+      const text = input.replace(/^\uFEFF/, "").trim();
+      if (!text) throw new Error("请输入或粘贴波形 JSON");
+      try {
+        data = JSON.parse(text);
+      } catch (err) {
+        throw new Error("JSON 解析失败：" + (err && err.message ? err.message : err));
+      }
+    } else {
+      data = input;
+    }
+    if (Array.isArray(data)) data = { samples: data };
+    if (!data || typeof data !== "object" || Array.isArray(data)) {
+      throw new Error("JSON 顶层必须是对象（含 samples 字段）或纯数字数组，例如 [0.5, 1.0, 1.5]");
+    }
+    if (!Array.isArray(data.samples)) {
+      throw new Error('缺少必填字段 "samples"：应为非空有限数值数组');
+    }
+    const rawCount = data.samples.length;
+    if (rawCount === 0) throw new Error('"samples" 不能为空数组');
+    const originalSamples = new Array(rawCount);
+    for (let i = 0; i < rawCount; i++) {
+      const v = data.samples[i];
+      if (typeof v !== "number" || !Number.isFinite(v)) {
+        throw new Error("samples[" + i + "] 不是有限数值：" + String(v));
+      }
+      originalSamples[i] = v;
+    }
+
+    let name = "未命名波形";
+    if (data.name !== undefined && data.name !== null) {
+      if (typeof data.name !== "string") throw new Error('"name" 必须为字符串');
+      const trimmed = data.name.trim();
+      if (trimmed) name = trimmed;
+    }
+
+    let origFs = ARB_DEFAULT_FS;
+    if (data.fs !== undefined && data.fs !== null) {
+      if (typeof data.fs !== "number" || !Number.isFinite(data.fs) || data.fs <= 0) {
+        throw new Error('"fs" 必须为有限正数（单位 Hz，默认 ' + ARB_DEFAULT_FS + "）");
+      }
+      origFs = data.fs;
+    }
+    if (origFs < ARB_MIN_FS) {
+      throw new Error("采样率 fs=" + formatFsLabel(origFs) + " Hz 过低：需 ≥ " + ARB_MIN_FS + " Hz");
+    }
+
+    let unitKey = "v";
+    if (data.unit !== undefined && data.unit !== null && data.unit !== "") {
+      if (typeof data.unit !== "string") throw new Error('"unit" 必须为字符串："V"、"norm" 或 "dac"');
+      unitKey = data.unit.trim().toLowerCase();
+    }
+    let unitLabel;
+    if (unitKey === "v") unitLabel = "V";
+    else if (unitKey === "norm") unitLabel = "norm";
+    else if (unitKey === "dac") unitLabel = "dac";
+    else {
+      throw new Error('不支持的 unit "' + data.unit + '"：仅支持 "V"（0–3.3 V）、"norm"（-1.0–1.0）或 "dac"（0–4095）');
+    }
+
+    let fs = origFs;
+    let procSamples = originalSamples;
+    let resampled = false;
+    if (origFs > ARB_MAX_FS) {
+      procSamples = resampleLinear(originalSamples, origFs, ARB_MAX_FS);
+      fs = ARB_MAX_FS;
+      resampled = true;
+    }
+
+    const count = procSamples.length;
+    if (count > ARB_MAX_POINTS) {
+      throw new Error("波形点数 " + count + " 超过上限 " + ARB_MAX_POINTS.toLocaleString("en-US") +
+        " 点（fs=" + formatFsLabel(fs) + " Hz，时长 " + formatDurationLabel(count / fs) +
+        " s）：请降低 fs 或缩短时长");
+    }
+
+    const codes = new Array(count);
+    let clampedCount = 0;
+    let minV = Infinity, maxV = -Infinity;
+    for (let i = 0; i < count; i++) {
+      const v = procSamples[i];
+      let code;
+      if (unitKey === "v") {
+        if (v < 0 || v > DAC_FULL_SCALE_V) clampedCount++;
+        code = Math.round(clamp(v, 0, DAC_FULL_SCALE_V) / DAC_FULL_SCALE_V * 4095);
+      } else if (unitKey === "norm") {
+        if (v < -1 || v > 1) clampedCount++;
+        code = Math.round((BIAS_MID_V + clamp(v, -1, 1) * 1.5) / DAC_FULL_SCALE_V * 4095);
+      } else {
+        if (v < 0 || v > 4095) clampedCount++;
+        code = Math.round(clamp(v, 0, 4095));
+      }
+      code = clamp(code, 0, 4095);
+      codes[i] = code;
+      const outV = code / 4095 * DAC_FULL_SCALE_V;
+      if (outV < minV) minV = outV;
+      if (outV > maxV) maxV = outV;
+    }
+
+    return {
+      name,
+      fs,
+      unit: unitLabel,
+      codes,
+      count,
+      duration: count / fs,
+      minV,
+      maxV,
+      clampedCount,
+      clamped: clampedCount > 0,
+      resampled,
+      originalFs: origFs,
+      originalCount: rawCount,
+      source: { name, fs: origFs, unit: unitLabel, samples: originalSamples },
+    };
+  }
+
+  function encodeDacCodeHex(code) {
+    let c = Math.round(Number(code));
+    if (!Number.isFinite(c)) c = 0;
+    c = clamp(c, 0, 4095);
+    return c.toString(16).toUpperCase().padStart(3, "0");
+  }
+
+  function encodeArbHex(codes) {
+    let out = "";
+    for (let i = 0; i < codes.length; i++) out += encodeDacCodeHex(codes[i]);
+    return out;
+  }
+
+  function decodeArbHex(hex) {
+    const s = String(hex == null ? "" : hex).trim().toUpperCase();
+    if (s.length % 3 !== 0) throw new Error("ARB hex 长度必须为 3 的倍数");
+    const codes = [];
+    for (let i = 0; i < s.length; i += 3) {
+      const tok = s.slice(i, i + 3);
+      if (!/^[0-9A-F]{3}$/.test(tok)) throw new Error("非法 12-bit DAC 十六进制片段: " + tok);
+      codes.push(parseInt(tok, 16));
+    }
+    return codes;
+  }
+
+  function splitArbChunks(codes, size) {
+    const chunkSize = size === undefined ? ARB_CHUNK_SIZE : Math.floor(Number(size));
+    if (!Number.isFinite(chunkSize) || chunkSize < 1) throw new Error("分块大小必须为正整数");
+    const out = [];
+    for (let i = 0; i < codes.length; i += chunkSize) {
+      out.push(Array.prototype.slice.call(codes, i, i + chunkSize));
+    }
+    return out;
+  }
+
+  // ---- built-in teaching example generators ----
+  function gaussPulse(t, mu, sigma) {
+    const d = (t - mu) / sigma;
+    return Math.exp(-0.5 * d * d);
+  }
+  function round4(v) { return Math.round(v * 1e4) / 1e4; }
+  function round5(v) { return Math.round(v * 1e5) / 1e5; }
+
+  function buildStElevationWave() {
+    // 75 bpm (0.8 s/beat), 2 beats = 1.6 s @ 500 Hz = 800 samples
+    const fs = 500, period = 0.8, beats = 2;
+    const n = Math.round(fs * period * beats);
+    const samples = new Array(n);
+    for (let i = 0; i < n; i++) {
+      const t = (i / fs) % period;
+      let v = 1.0;
+      v += 0.12 * gaussPulse(t, 0.160, 0.025);   // P wave
+      v += -0.10 * gaussPulse(t, 0.292, 0.008);  // Q
+      v += 1.10 * gaussPulse(t, 0.320, 0.010);   // R
+      v += -0.22 * gaussPulse(t, 0.350, 0.010);  // S
+      v += 0.36 * gaussPulse(t, 0.445, 0.065);   // coved/domed ST elevation
+      v += 0.52 * gaussPulse(t, 0.575, 0.055);   // tall T wave
+      samples[i] = round4(v);
+    }
+    return { name: "ST段抬高（心梗）", fs, unit: "V", samples };
+  }
+
+  function buildAtrialFlutterWave() {
+    // 300 bpm sawtooth F waves (5 Hz) + 4:1 AV conduction -> narrow QRS every 0.8 s (75 bpm)
+    const fs = 500, dur = 2.0;
+    const n = Math.round(fs * dur);
+    const fPeriod = 0.2, qrsPeriod = 0.8;
+    const samples = new Array(n);
+    for (let i = 0; i < n; i++) {
+      const t = i / fs;
+      const p = ((t / fPeriod) % 1 + 1) % 1;
+      const saw = p < 0.82 ? 1 - 2 * (p / 0.82) : -1 + 2 * ((p - 0.82) / 0.18);
+      let v = 1.0 + 0.22 * saw;
+      let rel = ((t - 0.10) % qrsPeriod + qrsPeriod) % qrsPeriod;
+      if (rel > qrsPeriod / 2) rel -= qrsPeriod;
+      v += -0.10 * gaussPulse(rel, -0.024, 0.008); // Q
+      v += 0.95 * gaussPulse(rel, 0.0, 0.009);     // R
+      v += -0.18 * gaussPulse(rel, 0.024, 0.009);  // S
+      samples[i] = round4(v);
+    }
+    return { name: "房扑锯齿波（4:1 下传）", fs, unit: "V", samples };
+  }
+
+  function buildVfWave() {
+    // 3.0 s @ 500 Hz = 1500 samples; multi-frequency irregular fibrillatory waves, all cycles integer over 3 s
+    const fs = 500, dur = 3.0;
+    const n = Math.round(fs * dur);
+    const w = 2 * Math.PI / dur;
+    const samples = new Array(n);
+    for (let i = 0; i < n; i++) {
+      const t = i / fs;
+      let v = 1.65;
+      v += (0.30 * (1 + 0.40 * Math.sin(w * 2 * t + 0.5))) * Math.sin(w * 11 * t + 0.3);
+      v += (0.23 * (1 + 0.55 * Math.sin(w * 3 * t + 1.9))) * Math.sin(w * 14 * t + 1.2);
+      v += 0.17 * Math.sin(w * 19 * t + 0.35 * Math.sin(w * 3 * t) + 0.7);
+      v += 0.13 * Math.sin(w * 26 * t + 0.4);
+      v += 0.16 * Math.sin(w * 6 * t + 0.9);
+      v += 0.09 * Math.sin(w * 35 * t + 3.0 * Math.sin(w * 1 * t));
+      samples[i] = round4(v);
+    }
+    return { name: "室颤（VF）", fs, unit: "V", samples };
+  }
+
+  function buildSineWave() {
+    // exact 1.00 Hz, 0.15-3.15 V calibration sine, 200 Hz, 2.0 s = 2 full cycles = 400 samples
+    const fs = 200, dur = 2.0, freq = 1.0;
+    const n = Math.round(fs * dur);
+    const samples = new Array(n);
+    for (let i = 0; i < n; i++) {
+      const t = i / fs;
+      samples[i] = round5(1.65 + 1.5 * Math.sin(2 * Math.PI * freq * t));
+    }
+    return { name: "1 Hz 标准正弦", fs, unit: "V", samples };
+  }
+
+  const ARB_EXAMPLES = [
+    { id: "st_elevation", label: "ST 段抬高（心梗）", build: buildStElevationWave },
+    { id: "flutter", label: "房扑锯齿波", build: buildAtrialFlutterWave },
+    { id: "vf", label: "室颤（VF）", build: buildVfWave },
+    { id: "sine", label: "1 Hz 标准正弦", build: buildSineWave },
+  ];
+
+  function formatWaveJson(wave) {
+    const name = wave && typeof wave.name === "string" && wave.name ? wave.name : "未命名波形";
+    const fs = Number(wave && wave.fs);
+    const unit = wave && wave.unit ? String(wave.unit) : "V";
+    const samples = wave && Array.isArray(wave.samples) ? wave.samples : [];
+    const lines = [];
+    lines.push("{");
+    lines.push('  "name": ' + JSON.stringify(name) + ",");
+    lines.push('  "fs": ' + (Number.isFinite(fs) && fs > 0 ? JSON.stringify(fs) : String(ARB_DEFAULT_FS)) + ",");
+    lines.push('  "unit": ' + JSON.stringify(unit) + ",");
+    lines.push('  "samples": [');
+    const perLine = 16;
+    for (let i = 0; i < samples.length; i += perLine) {
+      const chunk = samples.slice(i, i + perLine).map((v) => {
+        const num = Number(v);
+        return Number.isFinite(num) ? JSON.stringify(num) : "0";
+      }).join(", ");
+      const last = i + perLine >= samples.length;
+      lines.push("    " + chunk + (last ? "" : ","));
+    }
+    lines.push("  ]");
+    lines.push("}");
+    return lines.join("\n");
+  }
+
+  const ARB_AI_PROMPT = [
+    "请生成一个可直接导入 STM32 ECG 波形发生器「自定义波形」面板的 JSON。只输出合法 JSON，不要 Markdown 代码块，也不要任何解释文字。",
+    "",
+    "JSON 结构：",
+    "{",
+    '  "name": "波形名称（可选，字符串，默认「未命名波形」）",',
+    '  "fs": 500,                 // 可选，采样率 Hz，正数；<50 会被拒绝，>2000 会自动重采样到 2000 Hz，默认 500',
+    '  "unit": "V",               // 可选，不区分大小写："V"=实际电压 0.0–3.3 V（默认）；"norm"=归一化 -1.0–1.0；"dac"=原始 12-bit 码 0–4095',
+    '  "samples": [1.65, 1.8]     // 必填，非空有限数值数组，按采样间隔顺序排列，总点数 ≤ 32,000',
+    "}",
+    "",
+    "约束：",
+    "1. samples 必须完整列出所有有限数值，不能使用省略号或字符串；总点数不超过 32,000 点（时长秒 × fs ≤ 32000）。",
+    "2. unit 为 \"V\" 时每个样本必须在 0.0–3.3 V 之间，超出部分会被限幅到 0 或 3.3 V；推荐以 1.65 V 为中心。",
+    "3. 推荐 fs 取 200–1000 Hz；请让首尾样本电压尽量接近，使循环播放衔接平滑。",
+    "4. 也可以直接输出纯数字数组（如 [0.5, 1.0, ...]），此时默认 fs=500、unit=\"V\"。",
+    "",
+    "示例（1 Hz 正弦，200 Hz 采样，2 秒，共 400 点）：",
+    '{"name":"1 Hz 正弦","fs":200,"unit":"V","samples":[1.65,1.69707,1.74408,1.79045,...]}',
+    "",
+    "我的波形需求："
+  ].join("\n");
+
+  function setArbMsg(text, kind) {
+    if (!els.arbMsg) return;
+    els.arbMsg.textContent = text || "";
+    els.arbMsg.className = "arb-msg" + (kind ? " " + kind : "");
+  }
+
+  function setArbProgress(pct, written, total) {
+    const p = clamp(Number(pct) || 0, 0, 100);
+    if (els.arbProgressFill) els.arbProgressFill.style.width = p + "%";
+    if (els.arbProgressText) {
+      els.arbProgressText.textContent = "上传中 " + Math.round(p) + "% · " + (written || 0) + "/" + (total || 0) + " 点";
+    }
+  }
+
+  function updateArbUI() {
+    const active = !!state.arbActive;
+    const uploading = !!state.arbUploading;
+    const connected = isConnected();
+
+    if (els.controlPanel) els.controlPanel.classList.toggle("arb-dimmed", active);
+    if (els.presetBar) els.presetBar.classList.toggle("arb-dimmed", active);
+    if (els.monitorCard) els.monitorCard.classList.toggle("arb-active", active);
+    if (els.arbLeftNote) els.arbLeftNote.hidden = !active;
+
+    const lenVal = state.arbLen > 0 ? state.arbLen : 0;
+    const fsVal = state.arbFs > 0 ? state.arbFs : 0;
+    const bannerText = active
+      ? "自定义波形直通播放中（" + (lenVal > 0 ? lenVal : "?") + " 点 @ " +
+        (fsVal > 0 ? formatFsLabel(fsVal) : "?") + " Hz · 不叠加幅度/偏置/工频 · 板上按任意键也可退出）"
+      : "";
+    const banners = [[els.arbMonitorBanner, els.arbMonitorBannerText], [els.arbCardBanner, els.arbCardBannerText]];
+    for (const pair of banners) {
+      if (pair[0]) pair[0].hidden = !active;
+      if (pair[1]) pair[1].textContent = bannerText;
+    }
+
+    const builtinEls = [els.rhythm, els.hr, els.hrNum, els.amp, els.ampNum, els.bias, els.biasNum, els.hum, els.humNum];
+    for (const el of builtinEls) if (el) el.disabled = active;
+    const ciDisabled = active || !CI_RHYTHMS.has(state.rhythm);
+    if (els.ci) els.ci.disabled = ciDisabled;
+    if (els.ciNum) els.ciNum.disabled = ciDisabled;
+    if (els.presetBar) {
+      for (const btn of els.presetBar.querySelectorAll("button[data-preset]")) btn.disabled = active;
+    }
+    if (els.btnPushAll) els.btnPushAll.disabled = active;
+
+    const exitDisabled = !connected || uploading;
+    if (els.btnArbExit) els.btnArbExit.disabled = exitDisabled;
+    if (els.btnArbExitBanner) els.btnArbExitBanner.disabled = exitDisabled;
+    if (els.btnArbExitCard) els.btnArbExitCard.disabled = exitDisabled;
+
+    if (els.btnArbPush) {
+      els.btnArbPush.disabled = !connected || uploading || !state.arbWave;
+      els.btnArbPush.title = !connected
+        ? "请先连接设备"
+        : (!state.arbWave ? "请先载入或修正合法的波形 JSON" : (uploading ? "正在上传…" : ""));
+    }
+    if (els.btnArbCancel) els.btnArbCancel.hidden = !uploading;
+    if (els.btnArbExport) els.btnArbExport.disabled = !state.arbWave;
+    if (els.arbConnectHint) els.arbConnectHint.hidden = connected;
+    if (els.arbProgress) els.arbProgress.hidden = !uploading;
+    if (els.arbProgressFill && uploading) {
+      const prog = state.arbUploadProgress || { written: 0, total: 0 };
+      const pct = prog.total > 0 ? Math.min(100, Math.round(prog.written / prog.total * 100)) : 0;
+      els.arbProgressFill.style.width = pct + "%";
+    }
+  }
+
+  function renderArbMeta(wave) {
+    if (!els.arbMeta) return;
+    if (!wave) {
+      els.arbMeta.textContent = "等待载入合法波形 JSON…";
+      if (els.arbNotice) { els.arbNotice.hidden = true; els.arbNotice.textContent = ""; }
+      return;
+    }
+    const parts = [
+      "名称 " + wave.name,
+      "总点数 " + wave.count,
+      "采样率 " + formatFsLabel(wave.fs) + " Hz",
+      "循环时长 " + formatDurationLabel(wave.duration) + " s",
+      "电压范围 " + wave.minV.toFixed(3) + " ~ " + wave.maxV.toFixed(3) + " V",
+      wave.clamped ? "已限幅 " + wave.clampedCount + " 点" : "未触发限幅",
+    ];
+    const notices = [];
+    if (wave.resampled) {
+      parts.push("已自动重采样 " + formatFsLabel(wave.originalFs) + " → " + ARB_MAX_FS + " Hz");
+      notices.push("提示：采样率 " + formatFsLabel(wave.originalFs) + " Hz 超过 " + ARB_MAX_FS +
+        " Hz，已自动线性重采样为 " + ARB_MAX_FS + " Hz（" + wave.originalCount + " → " + wave.count + " 点）。");
+    }
+    if (wave.clamped) {
+      const rangeText = wave.unit === "V" ? "0–3.3 V" : (wave.unit === "norm" ? "-1.0–1.0" : "0–4095");
+      notices.push("提示：有 " + wave.clampedCount + " 个样本超出 " + rangeText + " 范围，已自动限幅。");
+    }
+    els.arbMeta.textContent = parts.join(" · ");
+    if (els.arbNotice) {
+      if (notices.length) {
+        els.arbNotice.textContent = notices.join("  ");
+        els.arbNotice.hidden = false;
+      } else {
+        els.arbNotice.textContent = "";
+        els.arbNotice.hidden = true;
+      }
+    }
+  }
+
+  function drawArbPreview(wave) {
+    const cv = els.arbPreview;
+    if (!cv || typeof cv.getContext !== "function") return;
+    const g = cv.getContext("2d");
+    if (!g) return;
+    const W = cv.width, H = cv.height;
+    const padL = 52, padR = 14, padT = 30, padB = 24;
+    const plotW = W - padL - padR, plotH = H - padT - padB;
+    const vMax = DAC_FULL_SCALE_V;
+
+    g.clearRect(0, 0, W, H);
+    g.fillStyle = "#0b131b";
+    g.fillRect(0, 0, W, H);
+
+    // dark instrument grid
+    g.lineWidth = 1;
+    for (let i = 0; i <= 20; i++) {
+      const x = padL + plotW * i / 20;
+      g.strokeStyle = i % 4 === 0 ? "rgba(110,168,254,.20)" : "rgba(110,168,254,.08)";
+      g.beginPath(); g.moveTo(x, padT); g.lineTo(x, padT + plotH); g.stroke();
+    }
+    for (let v = 0; v <= vMax + 1e-9; v += 0.25) {
+      const y = padT + plotH - (v / vMax) * plotH;
+      const major = Math.abs(v / 0.5 - Math.round(v / 0.5)) < 1e-6;
+      g.strokeStyle = major ? "rgba(110,168,254,.20)" : "rgba(110,168,254,.08)";
+      g.beginPath(); g.moveTo(padL, y); g.lineTo(padL + plotW, y); g.stroke();
+    }
+    g.fillStyle = "#7f95aa";
+    g.font = '11px "Segoe UI", "Microsoft YaHei", sans-serif';
+    g.textAlign = "right"; g.textBaseline = "middle";
+    for (const v of [0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.3]) {
+      const y = padT + plotH - (v / vMax) * plotH;
+      g.fillText(v.toFixed(1) + "V", padL - 7, clamp(y, padT + 5, padT + plotH - 5));
+    }
+    g.textAlign = "center"; g.textBaseline = "top";
+    for (let i = 0; i <= 4; i++) {
+      const x = padL + plotW * i / 4;
+      const label = wave && wave.duration ? (wave.duration * i / 4).toFixed(2) + "s" : (i === 0 ? "0s" : "");
+      if (label) g.fillText(label, x, padT + plotH + 6);
+    }
+
+    if (!wave) {
+      g.fillStyle = "#8fa3b6";
+      g.textAlign = "center"; g.textBaseline = "middle";
+      g.font = '13px "Segoe UI", "Microsoft YaHei", sans-serif';
+      g.fillText("载入示例或粘贴合法 JSON 后在此预览", padL + plotW / 2, padT + plotH / 2);
+      return;
+    }
+
+    g.font = '600 12px "Segoe UI", "Microsoft YaHei", sans-serif';
+    g.textBaseline = "middle";
+    g.fillStyle = "#dbe7f2";
+    g.textAlign = "left";
+    const nameText = wave.name.length > 34 ? wave.name.slice(0, 33) + "…" : wave.name;
+    g.fillText(nameText, padL, 15);
+    g.fillStyle = "#8fa3b6";
+    g.textAlign = "right";
+    g.font = '11px "Segoe UI", "Microsoft YaHei", sans-serif';
+    g.fillText(wave.count + " 点 @ " + formatFsLabel(wave.fs) + " Hz · " +
+      formatDurationLabel(wave.duration) + " s", padL + plotW, 15);
+
+    const n = wave.count, codes = wave.codes;
+    const yOf = (v) => padT + plotH - (clamp(v, 0, vMax) / vMax) * plotH;
+    if (n === 1) {
+      g.fillStyle = "#ff7b72";
+      g.beginPath();
+      g.arc(padL + plotW / 2, yOf(codes[0] / 4095 * vMax), 3.5, 0, Math.PI * 2);
+      g.fill();
+      return;
+    }
+    g.strokeStyle = "#ff7b72";
+    g.lineWidth = 1.8;
+    g.lineJoin = "round"; g.lineCap = "round";
+    g.beginPath();
+    if (n > plotW * 2) {
+      for (let px = 0; px < plotW; px++) {
+        const i0 = Math.floor(px / plotW * n);
+        const i1 = Math.max(i0 + 1, Math.floor((px + 1) / plotW * n));
+        let lo = Infinity, hi = -Infinity;
+        for (let i = i0; i < i1 && i < n; i++) {
+          const code = codes[i];
+          if (code < lo) lo = code;
+          if (code > hi) hi = code;
+        }
+        if (!Number.isFinite(lo)) continue;
+        const x = padL + px;
+        g.moveTo(x, yOf(lo / 4095 * vMax));
+        g.lineTo(x, yOf(hi / 4095 * vMax) + 0.4);
+      }
+    } else {
+      for (let i = 0; i < n; i++) {
+        const x = padL + (i / (n - 1)) * plotW;
+        const y = yOf(codes[i] / 4095 * vMax);
+        if (i === 0) g.moveTo(x, y); else g.lineTo(x, y);
+      }
+    }
+    g.stroke();
+  }
+
+  function refreshArbPreview() {
+    if (arbPreviewTimer) { clearTimeout(arbPreviewTimer); arbPreviewTimer = 0; }
+    const text = els.arbText ? els.arbText.value : "";
+    try {
+      const wave = parseWaveJson(text);
+      state.arbWave = wave;
+      state.arbError = "";
+      if (els.arbError) { els.arbError.textContent = ""; els.arbError.hidden = true; }
+      renderArbMeta(wave);
+      drawArbPreview(wave);
+      updateArbUI();
+      return wave;
+    } catch (err) {
+      const msg = err && err.message ? err.message : String(err);
+      state.arbWave = null;
+      state.arbError = msg;
+      if (els.arbError) { els.arbError.textContent = msg; els.arbError.hidden = false; }
+      renderArbMeta(null);
+      drawArbPreview(null);
+      updateArbUI();
+      return null;
+    }
+  }
+
+  function scheduleArbPreview() {
+    if (arbPreviewTimer) clearTimeout(arbPreviewTimer);
+    arbPreviewTimer = setTimeout(() => {
+      arbPreviewTimer = 0;
+      refreshArbPreview();
+    }, ARB_PREVIEW_DEBOUNCE_MS);
+  }
+
+  function loadArbWaveDefinition(def) {
+    if (els.arbText) els.arbText.value = formatWaveJson(def);
+    return refreshArbPreview();
+  }
+
+  // ---- ARB protocol waiters (stop-and-wait per command) ----
+  function rejectArbWaiter(err) {
+    const w = state.arbWaiter;
+    if (!w) return;
+    clearTimeout(w.timer);
+    state.arbWaiter = null;
+    w.reject(err instanceof Error ? err : new Error(String(err)));
+  }
+
+  function settleArbWaiterOk(line) {
+    const w = state.arbWaiter;
+    if (!w) return;
+    let match = null;
+    try { match = w.matcher(line); } catch (_) { match = null; }
+    if (!match) return;
+    clearTimeout(w.timer);
+    state.arbWaiter = null;
+    w.resolve({ line, match });
+  }
+
+  function settleArbWaiterErr(line) {
+    const w = state.arbWaiter;
+    if (!w) return;
+    clearTimeout(w.timer);
+    state.arbWaiter = null;
+    w.reject(new Error("设备返回错误：" + line));
+  }
+
+  function arbWaitReply(matcher, timeoutMs) {
+    return new Promise((resolve, reject) => {
+      if (state.arbWaiter) rejectArbWaiter(new Error("上一条 ARB 命令尚未结束"));
+      const waiter = { matcher, resolve, reject, timer: 0 };
+      waiter.timer = setTimeout(() => {
+        if (state.arbWaiter === waiter) state.arbWaiter = null;
+        reject(new Error("等待设备回复超时（" + timeoutMs + " ms）"));
+      }, timeoutMs);
+      state.arbWaiter = waiter;
+    });
+  }
+
+  async function arbCommand(cmd, matcher, opts) {
+    const timeoutMs = (opts && opts.timeoutMs) || ARB_CMD_TIMEOUT_MS;
+    const quiet = !!(opts && opts.quiet);
+    const waitPromise = arbWaitReply(matcher, timeoutMs);
+    waitPromise.catch(() => {}); // avoid unhandled rejection if aborted while the write is pending
+    const sent = await send(cmd, { quiet });
+    if (!sent) rejectArbWaiter(new Error("串口发送失败"));
+    return waitPromise;
+  }
+
+  async function pushArbWave(wave) {
+    if (!isConnected()) {
+      setArbMsg("未连接设备：请先点击右上角「连接设备」", "err");
+      logLine("! 未连接：无法推送自定义波形", "err");
+      return false;
+    }
+    if (state.arbUploading) return false;
+    if (!wave || !Array.isArray(wave.codes) || wave.codes.length === 0) {
+      setArbMsg("没有可推送的有效波形，请先载入合法 JSON", "err");
+      return false;
+    }
+    const codes = wave.codes;
+    const total = codes.length;
+    const fsStr = formatFsLabel(wave.fs);
+    let begun = false;
+    state.arbUploading = true;
+    state.arbUploadCancelled = false;
+    state.arbUploadProgress = { written: 0, total };
+    state.arbName = wave.name;
+    setArbProgress(0, 0, total);
+    setArbMsg("正在推送「" + wave.name + "」…", "info");
+    updateArbUI();
+    logLine("// 推送自定义波形「" + wave.name + "」：" + total + " 点 @ " + fsStr + " Hz", "note");
+    try {
+      const beginReply = await arbCommand("ARB BEGIN " + total + " " + fsStr, (line) => {
+        const m = /^OK\s+arb\s+begin\s+len=(\d+)\s+fs=([0-9]+(?:\.[0-9]+)?)/i.exec(line);
+        return m ? { len: Number(m[1]), fs: Number(m[2]) } : null;
+      });
+      if (beginReply.match.len !== total) {
+        throw new Error("设备确认长度不一致：期望 " + total + "，设备返回 " + beginReply.match.len);
+      }
+      begun = true;
+      let sentCount = 0;
+      for (let offset = 0; offset < total; offset += ARB_CHUNK_SIZE) {
+        if (state.arbUploadCancelled) throw new Error("已取消上传");
+        const chunk = codes.slice(offset, offset + ARB_CHUNK_SIZE);
+        const expectedWritten = offset + chunk.length;
+        const hex = encodeArbHex(chunk);
+        const dataReply = await arbCommand("ARB DATA " + hex, (line) => {
+          const m = /^OK\s+arb\s+rx=(\d+)\/(\d+)/i.exec(line);
+          return m ? { written: Number(m[1]), total: Number(m[2]) } : null;
+        }, { quiet: true });
+        const written = dataReply.match.written;
+        const rxTotal = dataReply.match.total;
+        if (rxTotal !== total) {
+          throw new Error("设备接收总点数不一致：期望 " + total + "，设备返回 " + rxTotal);
+        }
+        if (written !== expectedWritten) {
+          throw new Error("设备确认进度不一致：期望 " + expectedWritten + "，设备返回 " + written);
+        }
+        sentCount = written;
+        state.arbUploadProgress = { written: sentCount, total };
+        setArbProgress(sentCount / total * 100, sentCount, total);
+      }
+      if (state.arbUploadCancelled) throw new Error("已取消上传");
+      await arbCommand("ARB END", (line) => /^OK\s+arb\s+active=1(?:\s|$)/i.exec(line));
+      state.arbActive = true;
+      state.arbLen = total;
+      state.arbFs = wave.fs;
+      state.arbName = wave.name;
+      setArbProgress(100, total, total);
+      logLine("// 自定义波形已循环播放：" + total + " 点 @ " + fsStr + " Hz（板上按任意键或点「退出自定义波形」退出）", "note");
+      setArbMsg("已推送并循环播放「" + wave.name + "」（" + total + " 点 @ " + fsStr + " Hz）", "ok");
+      return true;
+    } catch (err) {
+      if (state.arbUploadCancelled) {
+        logLine("// 已取消上传自定义波形", "note");
+        setArbMsg("已取消上传", "info");
+        if (isConnected() && !state.disconnecting) send("ARB STOP");
+      } else {
+        const msg = err && err.message ? err.message : String(err);
+        logLine("! 推送失败: " + msg, "err");
+        setArbMsg("推送失败：" + msg, "err");
+        if (begun && isConnected() && !state.disconnecting) send("ARB STOP");
+      }
+      return false;
+    } finally {
+      state.arbUploading = false;
+      state.arbUploadCancelled = false;
+      state.arbUploadProgress = { written: 0, total: 0 };
+      updateArbUI();
+    }
+  }
+
+  function cancelArbUpload() {
+    if (!state.arbUploading) return;
+    state.arbUploadCancelled = true;
+    rejectArbWaiter(new Error("已取消上传"));
+  }
+
+  async function exitArbWave() {
+    if (!isConnected()) {
+      setArbMsg("未连接设备：无法发送 ARB STOP", "err");
+      logLine("! 未连接：无法退出自定义波形", "err");
+      return false;
+    }
+    if (state.arbUploading) {
+      cancelArbUpload();
+      return false;
+    }
+    logLine("// 退出自定义波形 (ARB STOP + GET)", "note");
+    try {
+      await arbCommand("ARB STOP", (line) => /^OK\s+arb\s+active=0(?:\s|$)/i.exec(line));
+      state.arbActive = false;
+      state.arbLen = 0;
+      state.arbFs = 0;
+      state.arbName = "";
+      updateStats();
+      setArbMsg("已退出自定义波形，恢复内置心电输出", "ok");
+      send("GET");
+      return true;
+    } catch (err) {
+      const msg = err && err.message ? err.message : String(err);
+      logLine("! 退出自定义波形失败: " + msg, "err");
+      setArbMsg("退出失败：" + msg, "err");
+      return false;
+    }
+  }
+
+  function sanitizeFileBase(name) {
+    const s = String(name == null ? "" : name).trim()
+      .replace(/[\\/:*?"<>|\s]+/g, "_").replace(/^_+|_+$/g, "");
+    return s || "waveform";
+  }
+
+  function exportArbJson() {
+    const wave = refreshArbPreview();
+    if (!wave) {
+      setArbMsg("当前 JSON 无效，无法导出", "err");
+      return false;
+    }
+    try {
+      const data = formatWaveJson(wave.source);
+      const blob = new Blob([data], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      const fname = sanitizeFileBase(wave.name) + ".json";
+      a.href = url;
+      a.download = fname;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+      setArbMsg("已导出 " + fname, "ok");
+      return true;
+    } catch (err) {
+      setArbMsg("导出失败：" + (err && err.message ? err.message : err), "err");
+      return false;
+    }
+  }
+
+  function copyTextFallback(text) {
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed";
+      ta.style.top = "-1000px";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      let ok = false;
+      try { ok = document.execCommand("copy"); } catch (_) { ok = false; }
+      ta.remove();
+      return ok;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  async function copyAiPrompt() {
+    const btn = els.btnArbCopyPrompt;
+    let ok = false;
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+        await navigator.clipboard.writeText(ARB_AI_PROMPT);
+        ok = true;
+      }
+    } catch (_) { ok = false; }
+    if (!ok) ok = copyTextFallback(ARB_AI_PROMPT);
+    if (ok) {
+      setArbMsg("已复制 AI 生成提示词到剪贴板", "ok");
+      if (btn) {
+        btn.textContent = "已复制 ✓";
+        btn.classList.add("copied");
+        if (arbCopyResetTimer) clearTimeout(arbCopyResetTimer);
+        arbCopyResetTimer = setTimeout(() => {
+          arbCopyResetTimer = 0;
+          btn.textContent = "复制 AI 生成提示词";
+          btn.classList.remove("copied");
+        }, 1800);
+      }
+    } else {
+      setArbMsg("复制失败：请检查剪贴板权限", "err");
+    }
+    return ok;
+  }
+
+  async function importArbFile(file) {
+    if (!file) return false;
+    try {
+      if (file.size > 16 * 1024 * 1024) throw new Error("文件过大（超过 16 MB）");
+      let text;
+      if (typeof file.text === "function") {
+        text = await file.text();
+      } else {
+        text = await new Promise((resolve, reject) => {
+          const fr = new FileReader();
+          fr.onload = () => resolve(String(fr.result || ""));
+          fr.onerror = () => reject(new Error("读取文件失败"));
+          fr.readAsText(file);
+        });
+      }
+      els.arbText.value = text;
+      const wave = refreshArbPreview();
+      if (wave) setArbMsg("已导入 " + file.name + "（" + wave.count + " 点 @ " + formatFsLabel(wave.fs) + " Hz）", "ok");
+      return !!wave;
+    } catch (err) {
+      setArbMsg("导入失败：" + (err && err.message ? err.message : err), "err");
+      return false;
+    }
   }
 
   // ---------------- waveform ring buffer ----------------
@@ -1256,6 +2348,47 @@
     if (ok && els.cmdInput.value.trim() === cmd) els.cmdInput.value = "";
   });
 
+  // ---------------- arbitrary waveform UI events ----------------
+  els.arbExamples.addEventListener("click", (e) => {
+    const btn = e.target && e.target.closest ? e.target.closest("button[data-arb-example]") : null;
+    if (!btn || !els.arbExamples.contains(btn)) return;
+    const ex = ARB_EXAMPLES.find((item) => item.id === btn.dataset.arbExample);
+    if (!ex) return;
+    const def = ex.build();
+    loadArbWaveDefinition(def);
+    setArbMsg("已载入示例「" + def.name + "」（" + def.samples.length + " 点 @ " +
+      formatFsLabel(def.fs) + " Hz）", "info");
+  });
+
+  els.btnArbImport.addEventListener("click", () => {
+    if (els.arbFileInput) els.arbFileInput.click();
+  });
+
+  els.arbFileInput.addEventListener("change", () => {
+    const file = els.arbFileInput.files && els.arbFileInput.files[0];
+    els.arbFileInput.value = "";
+    if (file) importArbFile(file);
+  });
+
+  els.btnArbExport.addEventListener("click", exportArbJson);
+  els.btnArbCopyPrompt.addEventListener("click", copyAiPrompt);
+
+  els.arbText.addEventListener("input", scheduleArbPreview);
+
+  els.btnArbPush.addEventListener("click", () => {
+    const wave = refreshArbPreview();
+    if (!wave) {
+      setArbMsg("请先修正 JSON 错误后再推送", "err");
+      return;
+    }
+    pushArbWave(wave);
+  });
+
+  els.btnArbCancel.addEventListener("click", cancelArbUpload);
+  els.btnArbExit.addEventListener("click", exitArbWave);
+  els.btnArbExitBanner.addEventListener("click", exitArbWave);
+  els.btnArbExitCard.addEventListener("click", exitArbWave);
+
   window.addEventListener("pagehide", () => { if (state.connected) disconnect(); });
 
   if (!("serial" in navigator)) {
@@ -1266,6 +2399,7 @@
   els.log.textContent = "// 命令日志\n";
   updateStats();
   renderDeviceInfo();
+  drawArbPreview(null);
   requestAnimationFrame(drawLoop);
 
   // Test/preview hook, enabled with ?debug=1. Not needed for normal use.
@@ -1276,6 +2410,21 @@
       applyPreset, parseGet, parseInfo,
       effectiveCi, isClipping, pushAllParams, readDeviceState,
       PARAMS, PRESETS,
+      // arbitrary waveform helpers
+      parseWaveJson, resampleLinear,
+      encodeDacCodeHex, encodeArbHex, decodeArbHex, splitArbChunks,
+      formatWaveJson, ARB_EXAMPLES, ARB_AI_PROMPT,
+      buildArbExampleDef: (id) => {
+        const ex = ARB_EXAMPLES.find((x) => x.id === id);
+        return ex ? ex.build() : null;
+      },
+      loadArbWaveDefinition, refreshArbPreview, drawArbPreview,
+      pushArbWave, cancelArbUpload, exitArbWave,
+      updateArbUI, handleArbOk,
+      ARB_LIMITS: {
+        defaultFs: ARB_DEFAULT_FS, minFs: ARB_MIN_FS, maxFs: ARB_MAX_FS,
+        maxPoints: ARB_MAX_POINTS, chunkSize: ARB_CHUNK_SIZE, timeoutMs: ARB_CMD_TIMEOUT_MS,
+      },
     };
   }
 })();
