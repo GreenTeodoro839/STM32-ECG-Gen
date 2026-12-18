@@ -33,9 +33,17 @@ INPUTS = [
     ROOT / "App" / "Src" / "ecg_engine.c",
     ROOT / "App" / "Src" / "ecg_templates.c",
     ROOT / "App" / "Src" / "ecg_proto.c",
+    # The protocol test hooks KEY / UI call into the UI module; the engine
+    # suite links it with the PC board backend (drawing is never exercised
+    # here, the UI tests do that).
+    ROOT / "App" / "Src" / "ui.c",
+    ROOT / "App" / "Drv" / "LCD" / "lcdfont.c",
+    ROOT / "tests" / "ui" / "pcboard.c",
     ROOT / "App" / "Inc" / "ecg_engine.h",
     ROOT / "App" / "Inc" / "ecg_templates.h",
     ROOT / "App" / "Inc" / "ecg_proto.h",
+    ROOT / "App" / "Inc" / "ui.h",
+    ROOT / "App" / "Inc" / "board.h",
     ROOT / "tests" / "stubs" / "main.h",
     ROOT / "tests" / "stubs" / "dac.h",
     ROOT / "tests" / "stubs" / "tim.h",
@@ -55,9 +63,10 @@ def build(force: bool = False) -> bool:
     cmd = (
         f'call "{VCVARS}" >nul 2>nul && '
         f'cl /nologo /LD /O2 /TC /W3 /D_CRT_SECURE_NO_WARNINGS '
-        f'/I tests\\stubs /I App\\Inc '
+        f'/I tests\\stubs /I App\\Inc /I App\\Drv\\LCD '
         f'/Fe:tests\\engine\\build\\ecgtest.dll /Fo:tests\\engine\\build\\ '
-        f'tests\\shim.c App\\Src\\ecg_templates.c App\\Src\\ecg_proto.c'
+        f'tests\\shim.c App\\Src\\ecg_templates.c App\\Src\\ecg_proto.c '
+        f'App\\Src\\ui.c App\\Drv\\LCD\\lcdfont.c tests\\ui\\pcboard.c'
     )
     r = subprocess.run(cmd, shell=True, cwd=str(ROOT), capture_output=True,
                        text=True, encoding="mbcs", errors="replace")

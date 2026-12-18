@@ -3,6 +3,7 @@
  */
 #include "ecg_proto.h"
 #include "ecg_engine.h"
+#include "ui.h"
 
 #include "main.h"
 #include "usbd_cdc_if.h"
@@ -183,6 +184,50 @@ static void reply_seq(void)
     out_str(buf);
 }
 
+/* Test hook: "UI" -> state of the on-board interface. */
+static void reply_ui(void)
+{
+    char buf[128];
+    ecg_ui_state_t st;
+
+    EcgUi_GetState(&st);
+    (void)snprintf(buf, sizeof(buf),
+                   "OK ui page=%s sel=%u run=%u clip=%u slot=%u field=%s seqlen=%u\r\n",
+                   (st.page == ECG_UI_PAGE_SEQ) ? "seq" : "main",
+                   (unsigned)st.sel,
+                   (unsigned)EcgEngine_IsRunning(),
+                   (unsigned)EcgUi_IsClipping(),
+                   (unsigned)st.slot,
+                   (st.field == ECG_UI_FIELD_MS) ? "ms" : "tpl",
+                   (unsigned)EcgEngine_GetSeqLen());
+    out_str(buf);
+}
+
+/* Test hook: "KEY <1..16>" -> inject one keypad tap. */
+static void handle_key(char *arg)
+{
+    char *val = arg;
+    uint32_t n = 0u;
+    char buf[32];
+    const char *p;
+
+    while (*val == ' ' || *val == '\t') val++;
+    for (p = val; *p != '\0'; p++) {
+        if (*p == ' ' || *p == '\t') { err("bad key"); return; }
+    }
+    if (!parse_uint_n(val, strlen(val), &n) || n < 1u || n > 16u) {
+        err("bad key");
+        return;
+    }
+    /* A tap: press followed by release, so the injected key never sticks
+     * and never auto-repeats. */
+    EcgUi_InjectKey((uint8_t)n);
+    EcgUi_InjectRelease((uint8_t)n);
+
+    (void)snprintf(buf, sizeof(buf), "OK key=%u\r\n", (unsigned)n);
+    out_str(buf);
+}
+
 static void reply_info(void)
 {
     out_str("OK ECG-Gen 1.1 data=MIT-BIH fs=2000 telemetry=400 amp_unit=Vpp "
@@ -282,6 +327,10 @@ static void handle_line(char *line)
         reply_help();
     } else if (ci_equal(cmd, "SEQ")) {
         reply_seq();
+    } else if (ci_equal(cmd, "KEY")) {
+        handle_key(save);               /* test hook */
+    } else if (ci_equal(cmd, "UI")) {
+        reply_ui();                     /* test hook */
     } else if (ci_equal(cmd, "SET")) {
         char *key = next_word(&save);
         if (key == NULL) { err("usage: SET <key> <value>"); return; }
