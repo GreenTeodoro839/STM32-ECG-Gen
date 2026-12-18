@@ -192,13 +192,12 @@ static void reply_ui(void)
 
     EcgUi_GetState(&st);
     (void)snprintf(buf, sizeof(buf),
-                   "OK ui page=%s sel=%u run=%u clip=%u slot=%u field=%s seqlen=%u\r\n",
-                   (st.page == ECG_UI_PAGE_SEQ) ? "seq" : "main",
+                   "OK ui page=%s sel=%u editing=%u run=%u clip=%u seqlen=%u\r\n",
+                   (st.page == ECG_UI_PAGE_HELP) ? "help" : "main",
                    (unsigned)st.sel,
+                   (unsigned)st.editing,
                    (unsigned)EcgEngine_IsRunning(),
                    (unsigned)EcgUi_IsClipping(),
-                   (unsigned)st.slot,
-                   (st.field == ECG_UI_FIELD_MS) ? "ms" : "tpl",
                    (unsigned)EcgEngine_GetSeqLen());
     out_str(buf);
 }

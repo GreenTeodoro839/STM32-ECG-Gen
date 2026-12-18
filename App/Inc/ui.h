@@ -3,38 +3,49 @@
  *
  * ui.c is hardware independent: it talks to the engine through ecg_engine.h
  * and to the board only through board.h (Board_Millis, Board_Key_Get,
- * Board_Key1Pressed, Board_Seg_Show, Board_Text - the draw API).  It never
- * caches settings: every redraw re-reads the engine getters and every edit
- * goes straight to the engine setters, so changes made over USB show up on
- * the LCD as well.
+ * Board_Seg_Show, Board_FillRect, Board_HLine, Board_VLine, Board_Text and
+ * Board_Glyph16 - the draw API).  It never caches settings: every redraw
+ * re-reads the engine getters, so changes made over USB show up on the LCD
+ * and the 7-segment display as well.
  *
  * Pages and keys:
- *   main page
- *     2 / 8     select row down / up (RHYTHM, HR, AMP, BIAS, HUM, row 6)
- *     4 / 6     decrease / increase selected row:
- *               RHYTHM cycles the nine rhythms, HR +-1 bpm, AMP/BIAS/HUM
- *               +-0.05 V, CI +-10 ms (only bigeminy/trigeminy/couplet)
- *     5         toggle output on/off
- *     10        open the custom sequence editor (switches rhythm to custom)
- *     hold 16   >= 2 s: restore all settings to the engine defaults
- *   sequence editor page (header "CUSTOM SEQUENCE  n/16")
- *     2 / 8     move the slot cursor (13-row scrolling window)
- *     4 / 6     change the highlighted field (template cycle N->V->L->R->N,
- *               interval +-10 ms clamped to 200..3000)
- *     5         switch the highlighted field between template and interval
- *     3         insert a copy of the current slot after it (max 16)
- *     9         delete the current slot (min 1)
- *     10        back to the main page
- *   KEY1        toggles output on/off on any page (KEY2 unused)
- *   Keys 2/4/6/8 auto-repeat while held: first repeat 400 ms after the press,
- *   then every 100 ms until release.
+ *   main page (30 half-width columns x 15 rows, 8x16 cells; rows 1..7 are the
+ *              waveform area)
+ *     header    title, heartbeat dot (blinks at the effective HR while
+ *               output is on), output ON/OFF, rail-clip marker
+ *     waveform  static complete-cycle preview (adaptive time window showing
+ *               at least one full rhythm pattern; real templates and current
+ *               amp/bias/hum/CI/sequence settings; flat bias line when
+ *               output is off); painted once, no periodic SPI traffic
+ *     5 parameter rows (sel 0..4): RHYTHM, HR, AMP, BIAS, HUM
+ *     4 / 8     previous / next row (auto-repeat: 400 ms, then every 100 ms)
+ *     1..9      select one of the nine rhythms directly (rhythm row)
+ *     minus     cycle rhythm backward / step HR -1 bpm / volts -0.05 V
+ *     plus      cycle rhythm forward / step HR +1 bpm / volts +0.05 V
+ *               (independent keys: board key 17 = '-' / left KEY18,
+ *                board key 18 = '+' / right KEY17; auto-repeat)
+ *     digits    on numeric rows start/continue a draft: HR 0..9 max 3 digits;
+ *     '.'       AMP/BIAS/HUM accept digits and '.' (max 5 chars, max 2
+ *               decimals; '.' on an empty buffer starts "0.")
+ *     12        backspace while editing (empty buffer exits editing),
+ *               otherwise open the help page
+ *     15        confirm the draft: parse, call the engine setter (engine
+ *               clamps), exit editing
+ *     4 / 8     cancel an unconfirmed draft and switch row
+ *     minus/plus while editing cancel the draft first, then step
+ *     16        short press toggles output ON/OFF on release; holding it
+ *               >= 2 s on the main page restores all engine defaults
+ *   help page (ECG_UI_PAGE_HELP, the second page)
+ *     4x4 key map with a short caption per key, independent-key hint, long
+ *     press hint and footer.  Any key press (1..18) returns to the main page
+ *     with no other action.
  *
  * EcgUi_Task() is strictly non-blocking: it never waits or delays.  Drawing
  * is done through the board draw API in small pieces bounded by a byte
- * budget per call (EcgUi_DrawBudgetBytes(), about 3 ms of SPI at 21 Mbit/s
- * including per-transfer overhead; no single draw call exceeds
- * EcgUi_MaxDrawCallBytes(), about 1 ms), so USB replies and telemetry keep
- * flowing while rows, pages or the waveform sweep are being drawn.
+ * budget per call (EcgUi_DrawBudgetBytes(), 7200 bytes; no single draw call
+ * exceeds EcgUi_MaxDrawCallBytes(), 2400 bytes), so USB replies and telemetry
+ * keep flowing while text, the help page or the static waveform preview are
+ * drawn.
  */
 #ifndef UI_H
 #define UI_H
@@ -47,36 +58,35 @@ extern "C" {
 
 typedef enum {
     ECG_UI_PAGE_MAIN = 0,
-    ECG_UI_PAGE_SEQ = 1
+    ECG_UI_PAGE_HELP = 1
 } ecg_ui_page_t;
 
-typedef enum {
-    ECG_UI_FIELD_TPL = 0,   /* template N/V/L/R highlighted in the editor */
-    ECG_UI_FIELD_MS = 1     /* interval in ms highlighted in the editor   */
-} ecg_ui_field_t;
-
 typedef struct {
-    uint8_t page;    /* ecg_ui_page_t: 0 = main, 1 = sequence editor      */
-    uint8_t sel;     /* selected parameter row on the main page, 0..5     */
-    uint8_t slot;    /* editor slot cursor, 0..15                         */
-    uint8_t field;   /* ecg_ui_field_t                                    */
+    uint8_t page;    /* ecg_ui_page_t: 0 main, 1 help                       */
+    uint8_t sel;     /* selected parameter row on main page, 0..4           */
+    uint8_t editing; /* 1 while a numeric draft is being entered            */
 } ecg_ui_state_t;
 
-/* Reset the UI state (main page, row 0 selected, editor at slot 0 template
- * field, no held keys).  Does not touch the engine.  The next EcgUi_Task()
- * starts the full redraw. */
+/* Right-hand cell of a 16x16 (wide) glyph in EcgUi_PeekRow(). */
+#define UI_CP_WIDE_CONT 0xFFFFFFFFu
+
+/* Reset the UI state (main page, row 0 selected, not editing, no held
+ * keys).  Does not touch the engine.  The next EcgUi_Task() starts the
+ * full main-page redraw. */
 void EcgUi_Init(void);
 
 /* Main-loop task: poll keys, apply actions, auto-repeat/long-press timers,
- * update the 7-segment display, redraw what changed within the draw budget,
- * and sweep the waveform from the engine display tap.  Never blocks. */
+ * update the 7-segment display and heartbeat dot, redraw what changed within
+ * the draw budget, and paint the static waveform preview when needed.  Never
+ * blocks. */
 void EcgUi_Task(void);
 
 /* Key test hook: feed a key event into the same queue the hardware keypad
- * path uses.  EcgUi_InjectKey(key) with key 1..16 queues a press (the key
+ * path uses.  EcgUi_InjectKey(key) with key 1..18 queues a press (the key
  * stays "held" for auto-repeat until a release event arrives);
- * EcgUi_InjectRelease(key) with key 1..16 (or 0 = any) queues the release.
- * The protocol "KEY <n>" command injects a complete tap: press + release. */
+ * EcgUi_InjectRelease(key) with key 0..18 (0 = clear repeat/long-press
+ * state) queues BOARD_KEY_RELEASE|key.  The protocol "KEY <n>" command
+ * injects a complete tap: press + release. */
 void EcgUi_InjectKey(uint8_t key);
 void EcgUi_InjectRelease(uint8_t key);
 
@@ -89,18 +99,22 @@ uint8_t EcgUi_IsClipping(void);
 
 /* ---- introspection for the native tests ---- */
 
-/* 1 while a full redraw or row update is still pending (text cells differ
- * from what has been drawn, or the waveform area is still being cleared). */
+/* 1 while a redraw is still pending: on the main page text cells differ
+ * from what has been drawn, the static waveform preview is still being
+ * painted, or the heartbeat dot has not caught up; on the help page the help
+ * painter is not finished yet. */
 uint8_t EcgUi_IsBusy(void);
 
 /* Draw budget per EcgUi_Task() call and per single board draw call, in
- * pixel bytes (2 per pixel plus a fixed per-transfer overhead allowance). */
+ * pixel bytes (2 per pixel plus a fixed 96-byte per-call overhead). */
 uint32_t EcgUi_DrawBudgetBytes(void);
 uint32_t EcgUi_MaxDrawCallBytes(void);
 
-/* Copy the 30-character desired text row (0..14, NUL terminated) of the
- * current page; returns 1 when row is valid. */
-uint8_t EcgUi_PeekRow(uint8_t row, char *out31);
+/* Copy the 30 desired cell codepoints of row 0..14 of the main-page grid
+ * into out_cols[30]: a narrow (ASCII) cell holds its codepoint, the left
+ * cell of a wide CJK glyph holds the codepoint and the following right-hand
+ * cell holds UI_CP_WIDE_CONT.  Returns 1 when row is valid (0..14). */
+uint8_t EcgUi_PeekRow(uint8_t row, uint32_t out_cols[30]);
 
 #ifdef __cplusplus
 }

@@ -30,7 +30,6 @@ static uint16_t s_canvas[PCB_H * PCB_W];
 static uint32_t s_time_ms;
 
 /* simulated inputs */
-static uint8_t  s_key1_pending;
 static uint16_t s_seg_value = BOARD_SEG_BLANK;
 static uint32_t s_seg_updates;
 
@@ -89,13 +88,6 @@ uint32_t Board_Millis(void)
 uint8_t Board_Key_Get(void)
 {
     return BOARD_KEY_NONE;      /* tests inject keys through EcgUi_InjectKey */
-}
-
-uint8_t Board_Key1Pressed(void)
-{
-    uint8_t v = s_key1_pending;
-    s_key1_pending = 0u;
-    return v;
 }
 
 void Board_Seg_Show(uint16_t value)
@@ -173,12 +165,29 @@ void Board_Text(int16_t x, int16_t y, uint8_t size, uint16_t fg, uint16_t bg,
     }
 }
 
+void Board_Glyph16(int16_t x, int16_t y, uint16_t fg, uint16_t bg,
+                   const uint8_t *bits32)
+{
+    uint32_t px = 0u;
+    uint8_t r, b;
+    if (bits32 == 0) return;
+    for (r = 0u; r < 16u; r++) {
+        for (b = 0u; b < 16u; b++) {
+            uint8_t bit = (uint8_t)((bits32[r * 2u + (b >> 3)] >> (b & 7u)) & 1u);
+            if ((int32_t)x + b < PCB_W && (int32_t)y + r < PCB_H) {
+                put_px((int32_t)x + b, (int32_t)y + r, bit ? fg : bg);
+                px++;
+            }
+        }
+    }
+    record_op(px, 1);
+}
+
 /* ------------------------------------------------------------------ control API */
 PCB_EXPORT void pc_ui_init(void)
 {
     memset(s_canvas, 0, sizeof(s_canvas));
     s_time_ms = 0u;
-    s_key1_pending = 0u;
     s_seg_value = BOARD_SEG_BLANK;
     s_seg_updates = 0u;
     s_op_calls = s_op_px = s_op_text_calls = s_op_rect_calls = 0u;
@@ -205,17 +214,18 @@ PCB_EXPORT void pc_ui_task(void)
     if (dcalls > s_max_task_ops) s_max_task_ops = dcalls;
 }
 
+/* Key injection pass-through: works for matrix keys 1..16 and independent
+ * keys BOARD_KEY_MINUS (17) / BOARD_KEY_PLUS (18). */
 PCB_EXPORT void pc_inject_key(uint8_t key) { EcgUi_InjectKey(key); }
 PCB_EXPORT void pc_inject_release(uint8_t key) { EcgUi_InjectRelease(key); }
 
-PCB_EXPORT void pc_get_state(uint8_t *page, uint8_t *sel, uint8_t *slot, uint8_t *field)
+PCB_EXPORT void pc_get_state(uint8_t *page, uint8_t *sel, uint8_t *editing)
 {
     ecg_ui_state_t st;
     EcgUi_GetState(&st);
     if (page) *page = st.page;
     if (sel) *sel = st.sel;
-    if (slot) *slot = st.slot;
-    if (field) *field = st.field;
+    if (editing) *editing = st.editing;
 }
 
 PCB_EXPORT uint8_t pc_busy(void) { return EcgUi_IsBusy(); }
@@ -223,14 +233,13 @@ PCB_EXPORT uint8_t pc_clipping(void) { return EcgUi_IsClipping(); }
 PCB_EXPORT uint32_t pc_budget_bytes(void) { return EcgUi_DrawBudgetBytes(); }
 PCB_EXPORT uint32_t pc_max_call_bytes(void) { return EcgUi_MaxDrawCallBytes(); }
 
-PCB_EXPORT uint8_t pc_peek_row(uint8_t row, char *out31)
+PCB_EXPORT uint8_t pc_peek_row(uint8_t row, uint32_t *out30)
 {
-    return EcgUi_PeekRow(row, out31);
+    return EcgUi_PeekRow(row, out30);
 }
 
 PCB_EXPORT void pc_set_time(uint32_t ms) { s_time_ms = ms; }
 PCB_EXPORT uint32_t pc_get_time(void) { return s_time_ms; }
-PCB_EXPORT void pc_key1_event(void) { s_key1_pending = 1u; }
 PCB_EXPORT uint16_t pc_seg_value(void) { return s_seg_value; }
 PCB_EXPORT uint32_t pc_seg_updates(void) { return s_seg_updates; }
 

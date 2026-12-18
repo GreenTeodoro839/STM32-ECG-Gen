@@ -36,18 +36,15 @@
  *                             never auto-repeat (a held key needs the
  *                             hardware press/release events).
  *   UI                        query the UI state:
- *                             "OK ui page=<main|seq> sel=<0..5> run=<0|1>
- *                              clip=<0|1> slot=<0..15> field=<tpl|ms>
- *                              seqlen=<n>"
- *                             page  main page or sequence editor
- *                             sel   selected parameter row on the main page
- *                                   (0 RHYTHM, 1 HR, 2 AMP, 3 BIAS, 4 HUM,
- *                                   5 CI / SEQ EDIT / ---)
- *                             run   output state (EcgEngine_IsRunning)
- *                             clip  1 when |bias-1.65| + amp/2 + hum/2 > 1.65
- *                             slot  editor slot cursor (0-based)
- *                             field highlighted editor field (tpl or ms)
- *                             seqlen custom sequence length 1..16
+ *                             "OK ui page=<main|help> sel=<0..4> editing=<0|1>
+ *                              run=<0|1> clip=<0|1> seqlen=<n>"
+ *                             page    main page or help page
+ *                             sel     selected parameter row on the main page
+ *                                     (0 RHYTHM, 1 HR, 2 AMP, 3 BIAS, 4 HUM)
+ *                             editing 1 while a numeric draft is being entered
+ *                             run     output state (EcgEngine_IsRunning)
+ *                             clip    1 when |bias-1.65| + amp/2 + hum/2 > 1.65
+ *                             seqlen  custom sequence length 1..16
  *
  * Replies:
  *   SET AMP/BIAS/HUM/HR/CI/RHYTHM/RUN/STREAM -> GET-style status line:
