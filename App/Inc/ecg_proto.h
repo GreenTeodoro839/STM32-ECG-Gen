@@ -27,6 +27,28 @@
  *                             bias level)
  *   SET STREAM <0|1>          waveform telemetry on/off
  *
+ * Test hooks for the on-board UI (not listed in HELP, which stays byte
+ * compatible):
+ *   KEY <1..16>               inject one keypad press (a complete tap of
+ *                             keypad key n, the same event queue the CH455
+ *                             hardware path feeds) -> "OK key=<n>";
+ *                             anything else -> "ERR bad key".  Injected keys
+ *                             never auto-repeat (a held key needs the
+ *                             hardware press/release events).
+ *   UI                        query the UI state:
+ *                             "OK ui page=<main|seq> sel=<0..5> run=<0|1>
+ *                              clip=<0|1> slot=<0..15> field=<tpl|ms>
+ *                              seqlen=<n>"
+ *                             page  main page or sequence editor
+ *                             sel   selected parameter row on the main page
+ *                                   (0 RHYTHM, 1 HR, 2 AMP, 3 BIAS, 4 HUM,
+ *                                   5 CI / SEQ EDIT / ---)
+ *                             run   output state (EcgEngine_IsRunning)
+ *                             clip  1 when |bias-1.65| + amp/2 + hum/2 > 1.65
+ *                             slot  editor slot cursor (0-based)
+ *                             field highlighted editor field (tpl or ms)
+ *                             seqlen custom sequence length 1..16
+ *
  * Replies:
  *   SET AMP/BIAS/HUM/HR/CI/RHYTHM/RUN/STREAM -> GET-style status line:
  *     OK run=<0|1> amp=<x.xx> hum=<x.xx> hr=<x.x> rhythm=<key> stream=<0|1>

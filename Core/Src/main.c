@@ -27,8 +27,10 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
+#include "board.h"
 #include "ecg_engine.h"
 #include "ecg_proto.h"
+#include "ui.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -87,7 +89,23 @@ int main(void)
   SystemClock_Config();
 
   /* USER CODE BEGIN SysInit */
-
+  /* USB re-enumeration after reset.  The USB D+ pull-up on this board is
+   * external (not switched by the MCU), so without this a host keeps the old
+   * session across an MCU reset and the COM port stays dead until the cable
+   * is replugged.  Drive PA12 (D+) low for 300 ms as a plain push-pull
+   * output to force a disconnect, then MX_USB_DEVICE_Init() reconfigures the
+   * pin as OTG_FS_DP (PA12) and the host sees a fresh attach. */
+  __HAL_RCC_GPIOA_CLK_ENABLE();
+  {
+    GPIO_InitTypeDef GPIO_InitStruct = {0};
+    GPIO_InitStruct.Pin = GPIO_PIN_12;
+    GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_PP;
+    GPIO_InitStruct.Pull = GPIO_NOPULL;
+    GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
+    HAL_GPIO_Init(GPIOA, &GPIO_InitStruct);
+    HAL_GPIO_WritePin(GPIOA, GPIO_PIN_12, GPIO_PIN_RESET);
+  }
+  HAL_Delay(300);
   /* USER CODE END SysInit */
 
   /* Initialize all configured peripherals */
@@ -100,6 +118,8 @@ int main(void)
   /* USER CODE BEGIN 2 */
   EcgEngine_Init();
   EcgProto_Init();
+  Board_Init();               /* CH455 keypad/7-seg + ST7789 (blocks ~1 s) */
+  EcgUi_Init();
   EcgEngine_Start();          /* TIM6 -> DAC1(PA4) DMA, 2 kSa/s */
   /* USER CODE END 2 */
 
@@ -111,6 +131,7 @@ int main(void)
 
     /* USER CODE BEGIN 3 */
     EcgProto_Task();
+    EcgUi_Task();
   }
   /* USER CODE END 3 */
 }

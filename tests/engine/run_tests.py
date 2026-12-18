@@ -998,6 +998,98 @@ def check_custom_range_edit(host):
     return ok, msg
 
 
+# ===========================================================================
+# 13. LCD display tap: 400 Sa/s, fed even with streaming (SET STREAM 0) off
+# ===========================================================================
+def check_display_tap(host):
+    failures = []
+    lib = host.lib
+    v = ctypes.c_uint16(0)
+
+    def pop_ring(fn, limit=4096):
+        out = []
+        for _ in range(limit):
+            if not fn(ctypes.byref(v)):
+                break
+            out.append(int(v.value))
+        return out
+
+    # Reference: deterministic 1 s render at 2 kSa/s, no ring drained.
+    host.configure(rhythm="normal", hr=75.0, amp=3.0, hum=0.0)
+    lib.shim_set_streaming(0)
+    ref_codes = host.render(2000)
+    expected = [int(x) for x in ref_codes[4::5]]
+    got_ref = host.drain_display()
+    if len(expected) != 400:
+        failures.append(f"reference decimation gave {len(expected)} samples, want 400")
+    if got_ref != expected[:127] or len(got_ref) != 127:
+        failures.append(f"overflow: ring kept {len(got_ref)} samples, want oldest 127 of the tap")
+
+    # Streaming explicitly switched off over the protocol.
+    host.configure(rhythm="normal", hr=75.0, amp=3.0, hum=0.0)
+    host.proto_init()
+    lib.shim_proto_pump()
+    host.capture_reset()
+    reply = host.command("SET STREAM 0")
+    if "stream=0" not in reply:
+        failures.append(f"SET STREAM 0 reply {reply!r}")
+    if int(lib.shim_is_streaming()) != 0:
+        failures.append("streaming still on after SET STREAM 0")
+
+    got = []
+    pos = 0
+    while pos < 2000:
+        host.render(250)
+        pos += 250
+        got.extend(host.drain_display())
+        tel = pop_ring(lib.shim_pop_telemetry)
+        if tel:
+            failures.append(f"telemetry ring fed while streaming off ({len(tel)} samples)")
+            break
+    if len(got) != 400:
+        failures.append(f"display tap delivered {len(got)} samples in 1 s with STREAM 0, want 400")
+    elif got != expected:
+        failures.append("display samples with STREAM 0 differ from every 5th DAC code")
+
+    # Streaming on: both taps run at 400 Sa/s and carry the same values.
+    host.configure(rhythm="normal", hr=75.0, amp=3.0, hum=0.0)
+    lib.shim_set_streaming(1)
+    got_d, got_t = [], []
+    pos = 0
+    while pos < 2000:
+        host.render(250)
+        pos += 250
+        got_d.extend(host.drain_display())
+        got_t.extend(pop_ring(lib.shim_pop_telemetry))
+    if len(got_d) != 400 or got_d != expected:
+        failures.append(f"streaming on: display tap {len(got_d)} samples / values mismatch")
+    if len(got_t) != 400 or got_t != got_d:
+        failures.append(f"streaming on: telemetry {len(got_t)} samples, differ from display tap")
+
+    # Streaming toggled off again mid-run: the tap must not stall or slip.
+    host.configure(rhythm="normal", hr=75.0, amp=1.0, hum=0.0)
+    lib.shim_set_streaming(1)
+    host.render(500)
+    host.drain_display()
+    lib.shim_set_streaming(0)
+    got2 = []
+    for _ in range(8):
+        host.render(250)
+        got2.extend(host.drain_display())
+    if len(got2) != 400:
+        failures.append(f"after streaming off mid-run: {len(got2)} samples in 1 s, want 400")
+
+    ok = not failures
+    msg = ("display tap: 400 samples per 1000 ms render with SET STREAM 0 "
+           "(telemetry ring stays empty), values equal every 5th DAC code; "
+           "streaming on: display tap and telemetry both 400 and equal; "
+           "overflow keeps the oldest 127 samples (drop-newest); "
+           "streaming off mid-run keeps 400 Sa/s")
+    if failures:
+        msg += "; failures: " + " | ".join(failures[:6])
+    return ok, msg
+
+
 CHECKS = [
     ("1 HR accuracy", check_hr_accuracy),
     ("2 PVC timing", check_pvc_timing),
@@ -1011,6 +1103,7 @@ CHECKS = [
     ("10 bias swing centre", check_bias_centre),
     ("11 bias ramp", check_bias_ramp),
     ("12 custom range-edit ring-out", check_custom_range_edit),
+    ("13 display tap", check_display_tap),
 ]
 
 
