@@ -218,7 +218,7 @@ PA4    = clamp( BIAS + (ECG_q − mid_q) × (AMP_Vpp / span_q)
 - 只对 `bigeminy`、`trigeminy`、`couplet` 有意义：早搏（PVC）在正常心拍之后提前出现，间隔由联律间期控制；PVC 后面的长间期是代偿间歇，把提前借走的时间还回去。
 - CI 设定范围 150–1500 ms，默认 400 ms；LCD 第 6 行的 `CI` 行每次 ±10 ms，或用 `SET CI <150..1500>`（越界钳位，非数字报错）。其它内置节律不使用 CI（LCD 第 6 行显示 `---`）；`custom` 也不用 CI（第 6 行显示 `SEQ EDIT >`）。
 - **实际生效的联律间期** `CI_eff = min(CI 设定值, 0.8 × 60000 / HR)`，且不会低于 150 ms。也就是说心率较高时上限变紧：HR 90 bpm 时 `0.8 × 666.7 = 533.3 ms`，即使设定 `CI 600` 实际也只按约 533 ms 播放；HR 75 bpm 时上限 640 ms，默认 400 ms 原样生效。没有随机抖动叠加在联律间期上。
-- 联律间期只改变模式的形状，不改变平均心率：每种模式各项间隔里的 CI 项相互抵消，一个完整模式的间隔之和始终等于 `模式心拍数 × RR`，所以平均心率仍等于 HR 设定值（例如二联律 HR 60、CI 400 ms：N→V 400 ms，V→N 1200 ms，两拍共 1600 ms = 2 × RR）。
+- 联律间期只改变模式的形状，不改变平均心率：每种模式各项间隔里的 CI 项相互抵消，一个完整模式的间隔之和始终等于 `模式心拍数 × RR`，所以平均心率仍等于 HR 设定值（例如二联律 HR 60、CI 400 ms：RR = 1000 ms，N→V 为 400 ms，V→N 为 `2 × 1000 − 400 = 1600 ms`，两拍共 2000 ms = 2 × RR，平均仍是 60 bpm）。
 - LCD 的 `CI` 行和 `GET`/`SET` 回复里的 `ci=` 是**设定值**（整数 ms），不是被 80% 限制后的有效值。
 
 ### 自定义序列（custom）
@@ -388,7 +388,7 @@ MIT-BIH ──► 单心拍模板 (360 Hz, 288 点 ≈ 0.80 s, Q0.001, 正常 R=
 - **逐 voice 缩放**：每个 voice 在启动时捕获它所属节律的模板范围（`mid_q`/`span_q`），已发声的心拍永远不会被重新缩放。切换节律时，新节律的模板范围与当前不同就让旧 voice 自然放完（不到一个 0.8 s 模板），期间不启动新节拍，放完再从第一拍开始新节律；范围相同的节律可以立即交叠切换（例如 `normal` 与 `afib` 都是正常模板范围；`vt` 和 `bigeminy`/`trigeminy`/`couplet` 的并集都是 PVC 模板范围）。多个 voice 的基线偏移按权重混合并一阶平滑，所以切换处不会出现直流台阶或幅度跳变。
 - **平滑**：幅度、偏置、工频三个平滑器的目标值每样本用一阶低通逼近设定值（系数 0.002，2 kSa/s 下时间常数约 0.25 s）。RUN 0 把 ECG 幅度和工频目标都设为 0，于是停在 BIAS；RUN 1 时丢弃暂停前的 voice，等待 50 ms 后从干净心拍开始并淡入。
 - **自定义序列快照**：配置侧的槽位由主循环/中断上下文写入；引擎在每次填充缓冲区时检查序列代数（generation），有变化就复制一份私有快照给 ISR 使用，避免读到写了一半的槽位。范围改变时等旧 voice 放完再启用新范围并从槽位 0 开始。
-- **显示与遥测**：输出每 5 个样本（400 Sa/s）分出一路抽头。USB 遥测环只在 `STREAM=1` 时入队；显示抽头无条件入队，容量 128 样本（320 ms），满了丢最新样本。LCD 每 4 个显示样本合成一列（10 ms 的最小/最大包络）画到扫描线上。
+- **显示与遥测**：输出每 5 个样本（400 Sa/s）分出一路抽头。USB 遥测环只在 `STREAM=1` 时入队；显示抽头无条件入队，128 项环形缓冲（最多实际缓存 127 个样本，约 320 ms），满了丢最新样本。LCD 每 4 个显示样本合成一列（10 ms 的最小/最大包络）画到扫描线上。
 - **UI 协作式绘制**：`EcgUi_Task()` 严格非阻塞。文字屏幕按 30×15 字符网格比较“想要”和“已显示”的单元，只重画变化的字符；波形区是扫描式局部更新，不做整屏重绘。每次 `EcgUi_Task()` 的绘制预算为 7200 字节（约 3 ms SPI @ 21 Mbit/s，含每次传输开销），单次板级绘制调用不超过 2400 字节（约 1 ms），预算用完就返回、下次继续，因此 USB 回复和遥测在重画时也能持续流动。`ui.c` 不包含任何 HAL 调用，只通过 `board.h` 访问硬件，所以同一份界面逻辑可以在 PC 上跑原生测试。
 - **键盘**：CH455 在按键按下时通过 INT#（PC13，下降沿 EXTI）通知，主循环在 I2C 上下文读键码；松开不产生中断，由主循环每 5 ms 重读键码检测。KEY1 每次主循环轮询，20 ms 消抖后取按下沿。I2C 通信只在主循环（`Board_Key_Get` / `Board_Seg_Show`）里进行，不在 EXTI 中断里碰总线。
 
@@ -536,7 +536,7 @@ python tools\check_cubemx.py                    # 只读一致性检查，应为
 
 - `tools/cubemx/apply.ps1` 把路径无关的脚本模板 `tools/cubemx/add-ui-peripherals.txt` 里的 `@PROJECT_DIR@` 替换成工程绝对路径，写到 `%TEMP%\ecg-gen-cubemx\`（不进仓库），用 CubeMX 自带的 JRE 以 `-q <脚本>` 运行并等待结束。脚本是固定的赋值命令 + `project generate`，重复运行幂等。CubeMX 的 `-q` 即使某条命令被拒绝退出码也是 0，所以 runner 逐条统计 `OK`/`KO`、检查是否走到 `Bye bye`，任何 `KO`、`stderr` 非空、退出码非 0 都会报错并以非 0 退出。`-ProjectDir <目录>` 可指向演练副本，`-CubeMxHome <目录>` 可换 CubeMX 安装路径。
 - 重新生成会保留 Keil 里自建的分组和包含路径（`Application/User/App`、`Application/User/Board` 以及 `../App/Inc`、`../App/Drv/LCD`、`../App/Drv/CH455`、`../App/Drv/IIC`）。CubeMX 重写 `MDK-ARM/ECG-Gen.uvprojx` 是正常行为，不要手改回旧格式；`tools/check_cubemx.py` 会在 App 分组、其三个固件源文件或 `../App/Inc` 丢失时报 ERROR（`ui.c`/Board 分组以 Keil 编译为准）。
-- 当前基线要点：HSE 25 MHz → PLLM 25 / PLLN 336 / PLLP 2 / **PLLQ 7** → SYSCLK 168 MHz、USB 48 MHz；AHB/APB 分频 1/1/4/2；DAC1 OUT1 = PA4，Trigger = TIM6 TRGO，Output Buffer 开；DMA1 Stream5 / Channel 7，**Circular**，Half Word；TIM6 PSC 41、ARR 999 → 84 MHz / 42 / 1000 = **2 kHz**；USB OTG FS Device Only（PA11/PA12，VBUS sensing 关）+ USB_DEVICE = CDC；SPI5 只发主机（PF9 MOSI、PH6 SCK、分频 4 = 21.0 Mbit/s、无 DMA）+ PH7 LCD_DC / PH13 LCD_RST / PC13 CH455_INT（EXTI13 下降沿）/ PC14 CH455_SCL / PC15 CH455_SDA / PG6 KEY1 / PG7 KEY2 + 使能 EXTI15_10（抢占优先级 1、子优先级 0）；NVIC 打开 DMA1_Stream5、OTG_FS、EXTI15_10。
+- 当前基线要点：HSE 25 MHz → PLLM 25 / PLLN 336 / PLLP 2 / **PLLQ 7** → SYSCLK 168 MHz、USB 48 MHz；AHB /1、APB1 /4（42 MHz，TIM6 时钟 84 MHz）、APB2 /2（84 MHz）；DAC1 OUT1 = PA4，Trigger = TIM6 TRGO，Output Buffer 开；DMA1 Stream5 / Channel 7，**Circular**，Half Word；TIM6 PSC 41、ARR 999 → 84 MHz / 42 / 1000 = **2 kHz**；USB OTG FS Device Only（PA11/PA12，VBUS sensing 关）+ USB_DEVICE = CDC；SPI5 只发主机（PF9 MOSI、PH6 SCK、分频 4 = 21.0 Mbit/s、无 DMA）+ PH7 LCD_DC / PH13 LCD_RST / PC13 CH455_INT（EXTI13 下降沿）/ PC14 CH455_SCL / PC15 CH455_SDA / PG6 KEY1 / PG7 KEY2 + 使能 EXTI15_10（抢占优先级 1、子优先级 0）；NVIC 打开 DMA1_Stream5、OTG_FS、EXTI15_10。
 - GUI 逐步配置（每个下拉框的精确值、外设参数表、Keil 兜底步骤）见 [`docs/cubemx-setup.md`](docs/cubemx-setup.md)：其中的界面步骤只作为人工复现或按手册重建时的参考，日常流程是上面的命令行三步。
 
 ## 数据来源与许可
