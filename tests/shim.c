@@ -79,6 +79,27 @@ SHIM_EXPORT uint8_t shim_pop_display_sample(uint16_t *v)
     return EcgEngine_PopDisplaySample(v);
 }
 
+/* ---- ARB access --------------------------------------------------------- */
+SHIM_EXPORT uint8_t shim_arb_begin(uint32_t count, float fs_hz)
+{
+    return EcgEngine_ArbBegin(count, fs_hz);
+}
+SHIM_EXPORT uint8_t shim_arb_append(const uint16_t *samples, uint32_t n)
+{
+    return EcgEngine_ArbAppend(samples, n);
+}
+SHIM_EXPORT uint8_t shim_arb_end(void) { return EcgEngine_ArbEnd(); }
+SHIM_EXPORT void shim_arb_stop(void) { EcgEngine_ArbStop(); }
+SHIM_EXPORT uint8_t shim_arb_active(void) { return EcgEngine_IsArbActive(); }
+SHIM_EXPORT uint32_t shim_arb_len(void) { return EcgEngine_GetArbLen(); }
+SHIM_EXPORT float shim_arb_fs(void) { return EcgEngine_GetArbFs(); }
+SHIM_EXPORT uint32_t shim_arb_written(void) { return EcgEngine_GetArbWritten(); }
+SHIM_EXPORT uint8_t shim_arb_loading(void) { return EcgEngine_IsArbLoading(); }
+SHIM_EXPORT uint32_t shim_arb_target_len(void)
+{
+    return EcgEngine_GetArbTargetLen();
+}
+
 /* ---- protocol access ---------------------------------------------------- */
 SHIM_EXPORT void shim_proto_init(void)
 {

@@ -75,6 +75,7 @@ HELP_KEY = rgb565(120, 224, 232)
 HELP_FG = rgb565(255, 255, 255)
 HB_DIM = rgb565(20, 72, 48)
 HB_OFF = rgb565(64, 28, 28)
+ARB_TEXT = rgb565(96, 108, 118)
 HB_X0, HB_Y0, HB_SIZE = 122, 5, 6
 
 # UI strings from tools/ui_strings.json (kept literal here so the tests
@@ -109,11 +110,14 @@ S_HELP_RUN = "启停"
 S_HELP_INDEP = "独立键: K18(左)=减 K17(右)=加"
 S_HELP_LONG = "长按K16(2秒): 恢复全部默认"
 S_HELP_FOOTER = "按任意键返回主界面"
+S_ARB_PLAYING = "自定义波形播放中"
+S_ARB_RETURN = "按任意键返回"
 
 HELP_REPLY = ("OK commands: PING INFO GET LIST HELP | SET AMP <0.1..3.3 Vpp> | "
               "SET BIAS <0..3.3 V> | SET HUM <0..3.3 Vpp> | SET HR <bpm> | "
               "SET CI <150..1500 ms> | SET RHYTHM <key> | "
-              "SET RUN <0|1> | SET STREAM <0|1>")
+              "SET RUN <0|1> | SET STREAM <0|1> | "
+              "ARB [BEGIN <n> <fs>|DATA <hex>|END|STOP]")
 
 
 # ---------------------------------------------------------------------------
@@ -1617,7 +1621,7 @@ def check_protocol(host):
     init_ui = cmd("UI")
     c.eq(init_ui, "OK ui page=main sel=0 editing=0 run=1 clip=0",
          "UI initial state exact reply")
-    c.ok(re.fullmatch(r"OK ui page=(main|help) sel=[0-4] editing=[0-1] run=[0-1] clip=[0-1]",
+    c.ok(re.fullmatch(r"OK ui page=(main|help|arb) sel=[0-4] editing=[0-1] run=[0-1] clip=[0-1]",
                       init_ui) is not None, "UI reply format exact")
 
     # KEY taps: KEY2 at sel 0 selects rhythm bigeminy; KEY5 = digit 4 (couplet);
@@ -2374,7 +2378,297 @@ def peak_groups_follow(host) -> bool:
 
 
 # ===========================================================================
-# 12. Snapshots (6 PNGs) and their pixel content
+# 12. ARB playback page: black screen, dim centered lines, any-key exit
+# ===========================================================================
+def centered_row_cells(text: str):
+    w = wide_width(text)
+    col = (30 - w) // 2 if w < 30 else 0
+    cells = [" "] * 30
+    _place_cells(cells, col, text)
+    return [WIDE_CONT if c is None else ord(c) for c in cells]
+
+
+def centered_row_text(text: str) -> str:
+    cells = centered_row_cells(text)
+    return "".join(chr(cp) for cp in cells if cp != WIDE_CONT)
+
+
+def arb_samples(n: int = 64):
+    return [(i * 61 + 7) % 4096 for i in range(n)]
+
+
+def fmt_fs(fs: float) -> str:
+    t = int(fs * 10 + 0.5)
+    return f"{t // 10}.{t % 10}"
+
+
+def ui_proto_init(host):
+    host.proto_init()
+    host.capture_reset()
+    host.lib.shim_proto_pump()
+    host.capture_reset()
+
+
+def load_arb_via_protocol(host, samples, fs: float = 2000.0):
+    n = len(samples)
+    r = host.command(f"ARB BEGIN {n} {fs:g}")
+    want = f"OK arb begin len={n} fs={fmt_fs(fs)}"
+    if r != want:
+        raise RuntimeError(f"ARB BEGIN reply {r!r}, want {want!r}")
+    written = 0
+    for pos in range(0, n, 48):
+        batch = samples[pos:pos + 48]
+        hx = "".join(f"{v:03X}" for v in batch)
+        r = host.command(f"ARB DATA {hx}")
+        written += len(batch)
+        want = f"OK arb rx={written}/{n}"
+        if r != want:
+            raise RuntimeError(f"ARB DATA reply {r!r}, want {want!r}")
+    r = host.command("ARB END")
+    want = f"OK arb active=1 len={n} fs={fmt_fs(fs)}"
+    if r != want:
+        raise RuntimeError(f"ARB END reply {r!r}, want {want!r}")
+    return r
+
+
+def validate_arb_canvas(c: Chk, img: np.ndarray, label: str):
+    c.eq(img.shape, (240, 240), f"{label}: canvas 240x240")
+    c.eq(colors_in(img), {BG, ARB_TEXT}, f"{label}: only black bg + dim grey text")
+    for r in range(15):
+        b = band(img, r)
+        if r in (6, 8):
+            c.ok(int(np.count_nonzero(b == ARB_TEXT)) > 100,
+                 f"{label}: row {r} dim grey ink present")
+            c.ok(int(np.count_nonzero(b == BG)) > 3000,
+                 f"{label}: row {r} black background")
+        else:
+            c.eq(int(np.count_nonzero(b != BG)), 0, f"{label}: row {r} pure black")
+    row6 = band(img, 6)
+    row8 = band(img, 8)
+    c.eq(int(np.count_nonzero(row6[:, :56] != BG)), 0,
+         f"{label}: row 6 left 56 px margin black (8 wide glyphs centered)")
+    c.eq(int(np.count_nonzero(row6[:, 184:] != BG)), 0,
+         f"{label}: row 6 right 56 px margin black")
+    c.eq(int(np.count_nonzero(row8[:, :72] != BG)), 0,
+         f"{label}: row 8 left 72 px margin black (6 wide glyphs centered)")
+    c.eq(int(np.count_nonzero(row8[:, 168:] != BG)), 0,
+         f"{label}: row 8 right 72 px margin black")
+
+
+def check_arb_page(host):
+    c = Chk()
+    budget = host.budget_bytes()
+    max_call = host.max_call_bytes()
+    samples = arb_samples(64)
+
+    # ---- entering ARB via USB ARB END: auto page switch, black screen ----
+    fresh(host)
+    ui_proto_init(host)
+    c.eq(host.state(), {"page": "main", "sel": 0, "editing": 0}, "main before ARB")
+    load_arb_via_protocol(host, samples, 2000.0)
+    c.eq(host.arb_active(), 1, "engine ARB active after protocol END")
+    host.stats_reset()
+    host.pump()
+    c.eq(host.state(), {"page": "arb", "sel": 0, "editing": 0},
+         "ARB END auto-switches to page=arb")
+    c.eq(host.command("UI"), "OK ui page=arb sel=0 editing=0 run=1 clip=0",
+         "protocol UI reports page=arb")
+    c.eq(host.command("GET"),
+         "OK run=1 amp=3.00 hum=0.00 hr=75.0 rhythm=normal stream=0 "
+         "amp_unit=Vpp bias=1.65 ci=400 arb=1",
+         "GET has trailing arb=1 while playing")
+    c.eq(host.seg_value(), SEG_BLANK, "7-seg blank in ARB mode")
+
+    # every cell of all 15 rows painted (full 240x240), within budget
+    st = host.stats()
+    c.eq(st["op_px"], 240 * 240,
+         f"ARB page painted full 240x240 ({st['op_px']} px)")
+    c.eq(st["op_bytes"], 2 * 240 * 240, "ARB page op bytes = full screen")
+    c.eq(st["full_ops"], 0, "ARB page no full-area op")
+    c.ok(st["max_task_bytes"] <= budget,
+         f"ARB page max Task bytes {st['max_task_bytes']} <= {budget}")
+    c.ok(st["max_op_bytes"] <= max_call,
+         f"ARB page max op bytes {st['max_op_bytes']} <= {max_call}")
+    c.ok(st["max_op_px"] <= 256, f"ARB page max op px {st['max_op_px']} <= 256")
+    c.ok(st["task_calls_with_draw"] >= 10,
+         f"ARB page chunked over {st['task_calls_with_draw']} Task calls")
+
+    img = host.canvas()
+    validate_arb_canvas(c, img, "arb page")
+    c.eq(host.peek_cells(6), centered_row_cells(S_ARB_PLAYING),
+         "row 6 centered 自定义波形播放中 cells")
+    c.eq(host.peek_row(6), centered_row_text(S_ARB_PLAYING), "row 6 text")
+    c.eq(host.peek_cells(8), centered_row_cells(S_ARB_RETURN),
+         "row 8 centered 按任意键返回 cells")
+    c.eq(host.peek_row(8), centered_row_text(S_ARB_RETURN), "row 8 text")
+    c.eq(wide_width(S_ARB_PLAYING), 16, "自定义波形播放中 is 16 cells wide")
+    c.eq(wide_width(S_ARB_RETURN), 12, "按任意键返回 is 12 cells wide")
+    for r in range(15):
+        if r not in (6, 8):
+            c.eq(host.peek_cells(r), [32] * 30, f"row {r} all blank cells")
+        check_wide_markers(c, r, host.peek_cells(r), f"arb row {r}")
+    c.eq(host.peek_cells(6)[7], ord("自"), "row 6 starts at col 7 (centered)")
+    c.eq(host.peek_cells(8)[9], ord("按"), "row 8 starts at col 9 (centered)")
+
+    # steady state: zero SPI, no heartbeat, seg blank across heartbeat periods
+    host.stats_reset()
+    base = host.canvas().copy()
+    seg_before = host.seg_value()
+    for t in range(0, 2001, 13):
+        host.set_time(t)
+        host.ui_task()
+    st = host.stats()
+    c.eq(st["op_calls"], 0, "ARB steady: zero paint ops (no waveform/heartbeat SPI)")
+    c.eq(st["text_calls"], 0, "ARB steady: zero text redraws")
+    c.eq(st["op_bytes"], 0, "ARB steady: zero paint bytes")
+    c.eq(host.seg_value(), SEG_BLANK, "7-seg stays blank through ARB playback")
+    c.eq(host.seg_value(), seg_before, "7-seg value constant blank")
+    c.ok(np.array_equal(host.canvas(), base), "ARB steady canvas byte-identical")
+    c.eq(host.state()["page"], "arb", "stays on ARB page while playing")
+
+    # ---- ARB entry cancels draft, long-press-16 timer and auto-repeat ----
+    fresh(host)
+    host.tap(8)                 # sel 1 HR
+    host.tap(1)                 # draft "1"
+    host.set_time(1000)
+    host.inject_key(16)         # hold 16 while draft is open
+    host.ui_task()
+    c.eq(host.state(), {"page": "main", "sel": 1, "editing": 1},
+         "draft open and 16 held on main before ARB")
+    c.eq(host.peek_row(13), row13_text_for(S_HOLD_RESET + " [    ]"),
+         "16 long-press progress shown before ARB")
+    host.arb_load(samples, 2000.0)
+    host.set_time(1500)
+    host.pump()
+    c.eq(host.state(), {"page": "arb", "sel": 1, "editing": 0},
+         "ARB entry switches page and cancels numeric draft")
+    c.eq(host.seg_value(), SEG_BLANK, "seg blank after ARB entry")
+    host.set_time(9000)         # far beyond the 2 s long press
+    host.ui_task()
+    c.eq(host.lib.shim_is_running(), 1,
+         "long-press 16 timer cancelled on ARB entry")
+    c.approx(host.lib.shim_get_amp(), 3.0,
+             "long press did not restore defaults while on ARB page")
+    host.inject_release(16)
+    host.ui_task()
+    c.eq(host.lib.shim_is_running(), 1, "16 release on ARB page has no side effect")
+    c.eq(host.state()["page"], "arb", "16 release keeps ARB page")
+
+    fresh(host)
+    select_row(host, 2)         # AMP
+    host.set_time(0)
+    host.inject_key(KEY_PLUS)   # step now, auto-repeat at 400 ms
+    host.ui_task()
+    c.approx(host.lib.shim_get_amp(), 3.05, "AMP plus press before ARB")
+    host.arb_load(samples, 2000.0)
+    host.set_time(1000)
+    host.pump()
+    c.eq(host.state()["page"], "arb", "ARB page entered while plus held")
+    for t in (1000, 1500, 3000):
+        host.set_time(t)
+        host.ui_task()
+    c.approx(host.lib.shim_get_amp(), 3.05, "auto-repeat cancelled by ARB entry")
+    host.inject_release(KEY_PLUS)
+    host.ui_task()
+
+    # ---- any key press 1..18 on ARB page stops ARB and returns to main ----
+    for key in range(1, 19):
+        host.configure(rhythm="normal", hr=75.0, amp=3.0, hum=0.0, bias=1.65,
+                       ci=400.0, stream=0)
+        host.ui_init()
+        host.pump()
+        host.tap(8)
+        host.tap(8)             # sel 2 AMP
+        c.eq(host.state(), {"page": "main", "sel": 2, "editing": 0},
+             f"key {key}: main sel 2 setup")
+        host.arb_load(samples, 2000.0)
+        host.pump()
+        c.eq(host.state()["page"], "arb", f"key {key}: ARB page before press")
+        host.inject_key(key)
+        host.ui_task()
+        c.eq(host.state()["page"], "main", f"key {key}: press on ARB returns to main")
+        c.eq(host.state()["sel"], 2, f"key {key}: sel preserved")
+        c.eq(host.state()["editing"], 0, f"key {key}: key consumed, no editing")
+        c.eq(host.arb_active(), 0, f"key {key}: EcgEngine_ArbStop called")
+        c.eq(host.arb_len(), 0, f"key {key}: ARB state cleared")
+        c.approx(host.lib.shim_get_amp(), 3.0, f"key {key}: AMP untouched")
+        c.eq(host.lib.shim_get_rhythm(), 0, f"key {key}: rhythm untouched")
+        c.eq(host.lib.shim_is_running(), 1, f"key {key}: run untouched")
+        host.inject_release(key)
+        host.pump()
+        c.eq(host.state(), {"page": "main", "sel": 2, "editing": 0},
+             f"key {key}: release after return has no side effect")
+        c.eq(host.lib.shim_is_running(), 1, f"key {key}: run unchanged after release")
+        c.approx(host.lib.shim_get_amp(), 3.0, f"key {key}: AMP unchanged after release")
+        c.ok(not host.busy(), f"key {key}: main page fully redrawn")
+        img = host.canvas()
+        c.eq(hb_pixel(img), ON, f"key {key}: heartbeat restored bright on main")
+        c.eq(host.seg_value(), 75, f"key {key}: 7-seg restored to HR 75")
+        c.eq(int(np.count_nonzero(img == ARB_TEXT)), 0,
+             f"key {key}: ARB text cleared from canvas")
+        c.ok(int(np.count_nonzero(img[16:128, 26:] == WAVE)) > 300,
+             f"key {key}: static waveform repainted")
+        c.ok(int(np.count_nonzero(img[16:128, 0:26] == SCALE)) > 100,
+             f"key {key}: scale labels repainted")
+        c.eq(host.peek_row(0), header_row(True, False), f"key {key}: header restored")
+        c.eq(host.peek_row(13), row13_text_for(S_HINT_NUM),
+             f"key {key}: row 13 hint restored for sel 2")
+        c.eq(host.peek_row(14), line_row(S_FOOTER), f"key {key}: footer restored")
+
+    # ---- external ARB STOP restores main page, waveform, 7-seg, heartbeat ----
+    fresh(host)
+    ui_proto_init(host)
+    host.tap(8)                 # sel 1
+    load_arb_via_protocol(host, samples, 2000.0)
+    host.pump()
+    c.eq(host.state()["page"], "arb", "ARB page before external STOP")
+    c.eq(host.command("UI"), "OK ui page=arb sel=1 editing=0 run=1 clip=0",
+         "protocol UI page=arb before STOP")
+    c.eq(host.command("ARB STOP"), "OK arb active=0", "protocol ARB STOP reply")
+    c.eq(host.arb_active(), 0, "engine ARB stopped by ARB STOP")
+    host.stats_reset()
+    host.pump()
+    c.eq(host.state(), {"page": "main", "sel": 1, "editing": 0},
+         "external ARB STOP auto returns to main page")
+    c.eq(host.command("UI"), "OK ui page=main sel=1 editing=0 run=1 clip=0",
+         "protocol UI page=main after STOP")
+    c.eq(host.command("GET"),
+         "OK run=1 amp=3.00 hum=0.00 hr=75.0 rhythm=normal stream=0 "
+         "amp_unit=Vpp bias=1.65 ci=400 arb=0",
+         "GET arb=0 after STOP")
+    img = host.canvas()
+    c.ok(not host.busy(), "main fully redrawn after external STOP")
+    c.eq(hb_pixel(img), ON, "heartbeat restored after external STOP")
+    c.eq(host.seg_value(), 75, "7-seg restored to 75 after external STOP")
+    c.eq(int(np.count_nonzero(img == ARB_TEXT)), 0,
+         "ARB dim text cleared after external STOP")
+    c.ok(int(np.count_nonzero(img[16:128, 26:] == WAVE)) > 300,
+         "waveform repainted after external STOP")
+    c.ok(int(np.count_nonzero(img[16:128, 0:26] == SCALE)) > 100,
+         "scale labels repainted after external STOP")
+    c.eq(host.peek_row(0), header_row(True, False), "header restored after STOP")
+    c.eq(host.peek_row(13), row13_text_for(S_HINT_NUM), "row 13 hint restored after STOP")
+    c.eq(host.peek_row(14), line_row(S_FOOTER), "footer restored after STOP")
+
+    # ---- ARB END while the help page is open also switches to ARB page ----
+    fresh(host)
+    host.tap(12)
+    host.pump()
+    c.eq(host.state()["page"], "help", "help page open before ARB END")
+    host.arb_load(samples, 2000.0)
+    host.pump()
+    c.eq(host.state()["page"], "arb", "ARB END switches from help to ARB page")
+    validate_arb_canvas(c, host.canvas(), "arb page from help")
+
+    return c.result("ARB page: USB ARB END auto-switches to page=arb, full 240x240 black screen "
+                    "with only dim centered 自定义波形播放中 (row 6) / 按任意键返回 (row 8), "
+                    "7-seg blank, zero steady SPI; draft/long-press/repeat cancelled on entry; "
+                    "any key 1..18 calls EcgEngine_ArbStop and cleanly restores main; "
+                    "external ARB STOP restores main; UI reports page=arb")
+
+
+# ===========================================================================
+# 13. Snapshots (7 PNGs) and their pixel content
 # ===========================================================================
 def _write_snapshot(host, path, canvas):
     hostlib.write_png(path, hostlib.rgb565_to_rgb888(canvas))
@@ -2435,6 +2729,17 @@ def render_help_keypad(host, path):
     host.ui_init()
     host.pump()
     host.tap(12)
+    host.pump()
+    img = host.canvas()
+    _write_snapshot(host, path, img)
+    return img
+
+
+def render_arb_playing(host, path):
+    host.configure()
+    host.ui_init()
+    host.pump()
+    host.arb_load(arb_samples(64), 2000.0)
     host.pump()
     img = host.canvas()
     _write_snapshot(host, path, img)
@@ -2606,10 +2911,26 @@ def check_snapshots(host):
     c.ok(len(xs) > 0 and int(xs.min()) >= 4 and int(xs.max()) <= 235,
          f"help_keypad: independent-key line centered with balanced margins (ink x {int(xs.min())}..{int(xs.max())})")
 
-    names_expected = ["help_keypad.png", "main_bigeminy.png", "main_clip_hum.png",
-                      "main_input_hr.png", "main_normal.png", "main_off.png"]
+    # ---- arb_playing.png (ARB black screen, dim centered two lines)
+    img = render_arb_playing(host, SNAP_DIR / "arb_playing.png")
+    c.eq(host.state(), {"page": "arb", "sel": 0, "editing": 0}, "arb_playing state page arb")
+    c.ok(not host.busy(), "arb_playing: ARB page fully painted")
+    c.eq(host.seg_value(), SEG_BLANK, "arb_playing: 7-seg blank")
+    validate_arb_canvas(c, img, "arb_playing")
+    c.eq(host.peek_cells(6), centered_row_cells(S_ARB_PLAYING), "arb_playing row 6 cells")
+    c.eq(host.peek_cells(8), centered_row_cells(S_ARB_RETURN), "arb_playing row 8 cells")
+    for r in range(15):
+        if r not in (6, 8):
+            c.eq(host.peek_cells(r), [32] * 30, f"arb_playing row {r} blank cells")
+        check_wide_markers(c, r, host.peek_cells(r), f"arb_playing row {r}")
+    c.ok(int(np.count_nonzero(band(img, 6) == ARB_TEXT)) > 100, "arb_playing row 6 ink")
+    c.ok(int(np.count_nonzero(band(img, 8) == ARB_TEXT)) > 100, "arb_playing row 8 ink")
+
+    names_expected = ["arb_playing.png", "help_keypad.png", "main_bigeminy.png",
+                      "main_clip_hum.png", "main_input_hr.png", "main_normal.png",
+                      "main_off.png"]
     names = sorted(p.name for p in SNAP_DIR.glob("*.png"))
-    c.eq(names, names_expected, "snapshot directory contains exactly the 6 new PNGs")
+    c.eq(names, names_expected, "snapshot directory contains exactly the 7 new PNGs")
     return c.result("PNGs written: " + ", ".join(names))
 
 
@@ -2706,8 +3027,9 @@ CHECKS = [
     ("9 protocol hooks KEY / UI", check_protocol),
     ("10 draw budget and redraw discipline", check_redraw_budget),
     ("11 static preview, one-cycle schematic, heartbeat", check_static_preview),
-    ("12 snapshots", check_snapshots),
-    ("13 font/string hygiene", check_font_hygiene),
+    ("12 ARB playback page", check_arb_page),
+    ("13 snapshots", check_snapshots),
+    ("14 font/string hygiene", check_font_hygiene),
 ]
 
 

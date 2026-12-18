@@ -133,6 +133,7 @@
 #define COL_HELP_FG     UI_RGB565(255, 255, 255)
 #define COL_HB_DIM      UI_RGB565(20, 72, 48)
 #define COL_HB_OFF      UI_RGB565(64, 28, 28)
+#define COL_ARB_TEXT    UI_RGB565(96, 108, 118)
 
 /* ------------------------------------------------------------- text model */
 typedef struct {
@@ -152,6 +153,7 @@ static uint8_t s_editing;     /* 1 while a numeric draft is active */
 static char    s_edit_buf[8]; /* numeric draft, NUL terminated */
 static uint8_t s_edit_len;
 static uint8_t s_text_dirty;
+static uint8_t s_arb_prev;    /* EcgEngine_IsArbActive() on the previous Task */
 
 /* Snapshot of the engine getters, only used to notice external (USB)
  * changes; the screen content is always rebuilt from the getters. */
@@ -547,6 +549,31 @@ static void ui_build_main(uint32_t now)
     want_utf8_at(14u, 0, UI_STR_FOOTER_MAIN, COL_FOOT_FG, COL_FOOT_BG);
 }
 
+/* ARB page: completely black screen with two dim grey centered lines. */
+static void ui_build_arb(void)
+{
+    uint8_t r;
+    const char *s;
+    uint16_t w;
+    int16_t col;
+
+    for (r = 0u; r < UI_ROWS; r++) {
+        want_fill_row(r, COL_ARB_TEXT, COL_BG);
+    }
+
+    s = UI_STR_ARB_PLAYING;
+    w = ui_utf8_width(s);
+    col = (w < (uint16_t)UI_COLS)
+        ? (int16_t)(((uint16_t)UI_COLS - w) / 2u) : 0;
+    want_utf8_at(6u, col, s, COL_ARB_TEXT, COL_BG);
+
+    s = UI_STR_ARB_RETURN;
+    w = ui_utf8_width(s);
+    col = (w < (uint16_t)UI_COLS)
+        ? (int16_t)(((uint16_t)UI_COLS - w) / 2u) : 0;
+    want_utf8_at(8u, col, s, COL_ARB_TEXT, COL_BG);
+}
+
 /* ----------------------------------------------------------------- engine snapshot */
 static void ui_read_snapshot(ui_snapshot_t *s)
 {
@@ -817,6 +844,37 @@ static void ui_close_help(void)
     s_lp16_fired = 0u;
 }
 
+/* Enter the ARB black screen page (ARB playback started, e.g. USB ARB END).
+ * Any numeric draft, key repeat and key-16 long-press timer are cancelled. */
+static void ui_open_arb(void)
+{
+    s_page = ECG_UI_PAGE_ARB;
+    s_editing = 0u;
+    s_edit_len = 0u;
+    s_edit_buf[0] = '\0';
+    s_rep_key = 0u;
+    s_lp16_active = 0u;
+    s_lp16_fired = 0u;
+    ui_invalidate_all_text();
+    s_text_dirty = 1u;
+}
+
+/* Leave the ARB page and return to a freshly redrawn main page. */
+static void ui_close_arb(void)
+{
+    s_page = ECG_UI_PAGE_MAIN;
+    s_editing = 0u;
+    s_edit_len = 0u;
+    s_edit_buf[0] = '\0';
+    s_rep_key = 0u;
+    s_lp16_active = 0u;
+    s_lp16_fired = 0u;
+    ui_invalidate_all_text();
+    wave_reset();
+    s_hb_drawn = 0xFFu;         /* ARB black screen covered the header */
+    s_text_dirty = 1u;
+}
+
 static void ui_action(uint8_t key)
 {
     int d;
@@ -922,6 +980,14 @@ static void ui_handle_event(uint8_t ev, uint32_t now)
 
     /* Any new press cancels the previous repeat tracking. */
     s_rep_key = 0u;
+
+    if (s_page == ECG_UI_PAGE_ARB) {
+        /* Any key press leaves ARB playback and returns to the main page
+         * with no other action (the key is consumed here). */
+        EcgEngine_ArbStop();
+        ui_close_arb();
+        return;
+    }
 
     if (s_page == ECG_UI_PAGE_HELP) {
         /* Any key press returns to the main page with no other action. */
@@ -1585,7 +1651,9 @@ static void ui_update_seg(void)
 {
     uint16_t want = BOARD_SEG_BLANK;
 
-    if (EcgEngine_IsRunning()) {
+    if (s_page == ECG_UI_PAGE_ARB) {
+        want = BOARD_SEG_BLANK;          /* 7-segment off in ARB mode */
+    } else if (EcgEngine_IsRunning()) {
         int v = (int)(EcgEngine_GetHeartRate() + 0.5f);
         if (v < 0) v = 0;
         if (v > 999) v = 999;
@@ -1597,6 +1665,7 @@ static void ui_update_seg(void)
 /* ----------------------------------------------------------------- renderer */
 static uint8_t ui_row_is_text(uint8_t r)
 {
+    if (s_page == ECG_UI_PAGE_ARB) return 1u;  /* all 15 rows are text */
     return (uint8_t)(r == 0u || r >= 8u);   /* rows 1..7 are the waveform */
 }
 
@@ -1685,6 +1754,7 @@ void EcgUi_Init(void)
     s_edit_len = 0u;
     s_edit_buf[0] = '\0';
     s_text_dirty = 1u;
+    s_arb_prev = 0u;
     s_snap_valid = 0u;
     memset(&s_snap, 0, sizeof(s_snap));
 
@@ -1769,6 +1839,20 @@ uint8_t EcgUi_IsBusy(void)
     if (s_page == ECG_UI_PAGE_HELP) {
         return (uint8_t)(s_help_phase != HELP_PHASE_DONE);
     }
+    if (s_page == ECG_UI_PAGE_ARB) {
+        if (s_text_dirty) return 1u;
+        for (r = 0u; r < UI_ROWS; r++) {
+            for (c = 0u; c < UI_COLS; c++) {
+                const ui_cell_t *w = &s_want[r][c];
+                const ui_cell_t *sh = &s_shown[r][c];
+                if (!sh->valid || sh->cp != w->cp ||
+                    sh->fg != w->fg || sh->bg != w->bg) {
+                    return 1u;
+                }
+            }
+        }
+        return 0u;
+    }
     if (s_text_dirty) return 1u;
     if (s_wave_state != WAVE_ST_DONE) return 1u;
     if (s_hb_drawn != ui_hb_want(Board_Millis())) return 1u;
@@ -1813,6 +1897,17 @@ void EcgUi_Task(void)
     /* 2. Queued key events (hardware queue or test injection). */
     while ((ev = ui_keyq_pop()) != 0u) {
         ui_handle_event(ev, now);
+    }
+
+    /* 2b. Follow ARB playback started/stopped externally (USB commands). */
+    {
+        uint8_t arb_now = EcgEngine_IsArbActive();
+        if (arb_now && !s_arb_prev) {
+            ui_open_arb();
+        } else if (!arb_now && s_arb_prev) {
+            if (s_page == ECG_UI_PAGE_ARB) ui_close_arb();
+        }
+        s_arb_prev = arb_now;
     }
 
     /* 3. Auto-repeat of the held key (4, 8, 17, 18): 400 ms, then 100 ms. */
@@ -1862,9 +1957,18 @@ void EcgUi_Task(void)
         ui_render_text();
         hb_task(now);
         wave_task();
-    } else {
+    } else if (s_page == ECG_UI_PAGE_HELP) {
         /* Help page: keep painting the help page (the display tap is not
          * consumed; its ring drops new samples harmlessly when full). */
         help_task();
+    } else {
+        /* ARB page: static black screen with two dim centered lines.  Once
+         * painted there is no further SPI traffic at all (no waveform, no
+         * heartbeat dot, no periodic refresh). */
+        if (s_text_dirty) {
+            ui_build_arb();
+            s_text_dirty = 0u;
+        }
+        ui_render_text();
     }
 }

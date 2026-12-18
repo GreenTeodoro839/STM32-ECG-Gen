@@ -21,6 +21,21 @@
  *   SET RUN <0|1>             output on/off (off fades ECG and hum to the
  *                             bias level)
  *   SET STREAM <0|1>          waveform telemetry on/off
+ *   ARB                       query arbitrary-waveform state:
+ *                             "OK arb active=<0|1> len=<n> fs=<x.x>"
+ *   ARB BEGIN <count> [fs]    start an upload (count 1..32000, fs 50..2000,
+ *                             default 2000) ->
+ *                             "OK arb begin len=<count> fs=<x.x>"
+ *   ARB DATA <hex>            append 12-bit samples, 3 hex chars each
+ *                             ("000".."FFF") ->
+ *                             "OK arb rx=<written>/<total>"
+ *   ARB END                   commit and start looped playback ->
+ *                             "OK arb active=1 len=<n> fs=<x.x>"
+ *   ARB STOP                  leave ARB, back to the built-in ECG ->
+ *                             "OK arb active=0"
+ *                             Errors: "ERR bad arb params", "ERR arb not
+ *                             started", "ERR bad arb data", "ERR arb
+ *                             incomplete".
  *
  * Test hooks for the on-board UI (not listed in HELP, which stays byte
  * compatible):
@@ -31,9 +46,9 @@
  *                             never auto-repeat (a held key needs the
  *                             hardware press/release events).
  *   UI                        query the UI state:
- *                             "OK ui page=<main|help> sel=<0..4> editing=<0|1>
- *                              run=<0|1> clip=<0|1>"
- *                             page    main page or help page
+ *                             "OK ui page=<main|help|arb> sel=<0..4>
+ *                              editing=<0|1> run=<0|1> clip=<0|1>"
+ *                             page    main page, help page or ARB page
  *                             sel     selected parameter row on the main page
  *                                     (0 RHYTHM, 1 HR, 2 AMP, 3 BIAS, 4 HUM)
  *                             editing 1 while a numeric draft is being entered
@@ -43,7 +58,7 @@
  * Replies:
  *   SET AMP/BIAS/HUM/HR/CI/RHYTHM/RUN/STREAM -> GET-style status line:
  *     OK run=<0|1> amp=<x.xx> hum=<x.xx> hr=<x.x> rhythm=<key> stream=<0|1>
- *        amp_unit=Vpp bias=<x.xx> ci=<integer ms>
+ *        amp_unit=Vpp bias=<x.xx> ci=<integer ms> arb=<0|1>
  *   ERR bad number / ERR unknown ...   as before (non-numeric numeric-setting
  *     values are always "ERR bad number"; numeric values are clamped)
  *   INFO -> OK ECG-Gen 1.1 data=MIT-BIH fs=2000 telemetry=400 amp_unit=Vpp

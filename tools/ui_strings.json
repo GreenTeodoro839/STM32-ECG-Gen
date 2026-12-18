@@ -32,5 +32,7 @@
   "UI_STR_HELP_RUN": "启停",
   "UI_STR_HELP_INDEP": "独立键: K18(左)=减 K17(右)=加",
   "UI_STR_HELP_LONG": "长按K16(2秒): 恢复全部默认",
-  "UI_STR_HELP_FOOTER": "按任意键返回主界面"
+  "UI_STR_HELP_FOOTER": "按任意键返回主界面",
+  "UI_STR_ARB_PLAYING": "自定义波形播放中",
+  "UI_STR_ARB_RETURN": "按任意键返回"
 }

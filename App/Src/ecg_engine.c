@@ -175,6 +175,22 @@ static float   s_cur_base;       /* -mid_q / span_q                         */
 static float   s_base_cur;       /* smoothed baseline offset, span units    */
 static uint32_t s_lcg = 0x13579BDFu;
 
+/* ---- arbitrary waveform (ARB) state ------------------------------------ */
+/* 64 KB pure SRAM sample buffer; never written to flash. */
+static uint16_t s_arb_buf[ECG_ARB_MAX_SAMPLES];
+
+static volatile uint8_t  s_arb_active;
+static volatile uint8_t  s_arb_loading;
+static volatile uint32_t s_arb_target_len;
+static volatile float    s_arb_target_fs;
+static volatile uint32_t s_arb_wr;
+static volatile uint32_t s_arb_len;
+static volatile float    s_arb_fs;
+static volatile float    s_arb_step;
+static volatile float    s_arb_phase;
+static volatile float    s_arb_gain;
+static uint8_t s_arb_was_active;   /* previous fill ran ARB playback     */
+
 static volatile uint16_t s_tel_buf[TEL_RING_SIZE];
 static volatile uint16_t s_tel_head;
 static volatile uint16_t s_tel_tail;
@@ -390,6 +406,64 @@ static void display_push(uint16_t v)
 static void engine_fill(uint16_t *dst, uint32_t n)
 {
     uint8_t run = s_run;
+
+    /* ---- ARB playback: pure passthrough, only RUN is honoured ---------- */
+    if (s_arb_active) {
+        uint32_t len = s_arb_len;
+        float step = s_arb_step;
+        float phase = s_arb_phase;
+        float gain = s_arb_gain;
+
+        if (len == 0u) {
+            /* Defensive: an active ARB always has at least one sample. */
+            s_arb_active = 0u;
+            s_arb_was_active = 0u;
+        } else {
+            for (uint32_t i = 0; i < n; i++) {
+                float raw;
+                int32_t dac;
+
+                if (len == 1u) {
+                    raw = (float)s_arb_buf[0];
+                } else {
+                    uint32_t idx = (uint32_t)phase;
+                    uint32_t next = (idx + 1u < len) ? (idx + 1u) : 0u;
+                    float frac = phase - (float)idx;
+                    float a = (float)s_arb_buf[idx];
+                    float b = (float)s_arb_buf[next];
+                    raw = a + (b - a) * frac;
+                    phase += step;
+                    if (phase >= (float)len) phase -= (float)len;
+                }
+
+                /* Only RUN affects the output: fade to ECG_DAC_MID (1.65 V
+                 * at full scale) when paused, otherwise pass raw through. */
+                gain += ((run ? 1.0f : 0.0f) - gain) * AMP_SLEW_ALPHA;
+                if (run && gain > 0.9999f) {
+                    dac = (int32_t)(raw + 0.5f);
+                } else {
+                    dac = (int32_t)((float)ECG_DAC_MID +
+                                    (raw - (float)ECG_DAC_MID) * gain + 0.5f);
+                }
+                if (dac < 0) dac = 0;
+                if (dac > 4095) dac = 4095;
+                dst[i] = (uint16_t)dac;
+
+                /* Keep the 400 Sa/s telemetry and LCD display taps alive so
+                 * the host and on-board display see the real ARB output. */
+                if (++s_tel_decim >= TEL_DECIM) {
+                    s_tel_decim = 0u;
+                    if (s_stream) telemetry_push((uint16_t)dac);
+                    display_push((uint16_t)dac);
+                }
+            }
+            s_arb_phase = phase;
+            s_arb_gain = gain;
+            s_arb_was_active = 1u;
+            return;
+        }
+    }
+
     uint8_t rhythm = s_last_rhythm;  /* applied rhythm (owns sounding voices) */
     uint8_t req_rhythm = s_rhythm;   /* requests are sampled once per fill */
     uint8_t pending = 0u;            /* waiting for old voices to ring out */
@@ -398,6 +472,25 @@ static void engine_fill(uint16_t *dst, uint32_t n)
     float amp_target = run ? s_amp_vpp : 0.0f;
     float hum_target = run ? s_hum_vpp : 0.0f;
     float bias_target = s_bias_v;    /* bias is kept while paused */
+
+    if (s_arb_was_active) {
+        /* Returning from ARB to the built-in engine: drop any stale voices
+         * and restart cleanly on the first sample with settled settings. */
+        s_arb_was_active = 0u;
+        memset(s_voices, 0, sizeof(s_voices));
+        s_last_rhythm = req_rhythm;
+        select_current_range(s_last_rhythm);
+        s_pattern_idx = 0u;
+        s_afib_idx = 0u;
+        s_next_voice_in = 0.0f;
+        s_base_cur = s_cur_base;
+        s_amp_cur = amp_target;
+        s_bias_cur = bias_target;
+        s_hum_cur = hum_target;
+        s_prev_run = run;
+        active = 0u;
+        restarting = 0u;
+    }
 
     if (restarting) {
         /* Clean restart: drop tails from before the pause. */
@@ -575,6 +668,18 @@ void EcgEngine_Init(void)
     s_tel_decim = 0u;
     s_disp_head = 0u;
     s_disp_tail = 0u;
+    /* ARB off and empty (the 64 KB sample buffer itself is left as is). */
+    s_arb_active = 0u;
+    s_arb_loading = 0u;
+    s_arb_target_len = 0u;
+    s_arb_target_fs = 0.0f;
+    s_arb_wr = 0u;
+    s_arb_len = 0u;
+    s_arb_fs = 0.0f;
+    s_arb_step = 0.0f;
+    s_arb_phase = 0.0f;
+    s_arb_gain = 0.0f;
+    s_arb_was_active = 0u;
 }
 
 void EcgEngine_Start(void)
@@ -670,3 +775,83 @@ uint8_t EcgEngine_PopDisplaySample(uint16_t *value)
     s_disp_tail = (uint16_t)((tail + 1u) & DISP_RING_MASK);
     return 1u;
 }
+
+/* ---- arbitrary waveform (ARB) ------------------------------------------ */
+uint8_t EcgEngine_ArbBegin(uint32_t count, float fs_hz)
+{
+    /* Validate first: invalid requests must not disturb the current state
+     * (including a waveform that is playing). */
+    if (count < 1u || count > ECG_ARB_MAX_SAMPLES) return 0u;
+    if (!(fs_hz >= ECG_ARB_MIN_FS_HZ && fs_hz <= ECG_ARB_MAX_FS_HZ)) return 0u;
+
+    /* If an ARB waveform is playing, leave playback safely first. */
+    s_arb_active = 0u;
+    __DMB();
+    s_arb_len = 0u;
+    s_arb_fs = 0.0f;
+    s_arb_step = 0.0f;
+    s_arb_phase = 0.0f;
+    s_arb_gain = 0.0f;
+    s_arb_wr = 0u;
+    s_arb_target_len = count;
+    s_arb_target_fs = fs_hz;
+    __DMB();
+    s_arb_loading = 1u;
+    return 1u;
+}
+
+uint8_t EcgEngine_ArbAppend(const uint16_t *samples, uint32_t n)
+{
+    if (!s_arb_loading) return 0u;
+    if (samples == NULL && n > 0u) return 0u;
+    if (s_arb_wr > s_arb_target_len) return 0u;
+    if (n > s_arb_target_len - s_arb_wr) return 0u;
+
+    uint32_t wr = s_arb_wr;
+    for (uint32_t i = 0; i < n; i++) {
+        uint16_t v = samples[i];
+        if (v > 4095u) v = 4095u;
+        s_arb_buf[wr + i] = v;
+    }
+    __DMB();
+    s_arb_wr = wr + n;
+    return 1u;
+}
+
+uint8_t EcgEngine_ArbEnd(void)
+{
+    if (!s_arb_loading) return 0u;
+    if (s_arb_wr < 1u || s_arb_wr != s_arb_target_len) return 0u;
+
+    s_arb_len = s_arb_wr;
+    s_arb_fs = s_arb_target_fs;
+    s_arb_step = s_arb_fs / (float)ECG_OUT_FS_HZ;
+    s_arb_phase = 0.0f;
+    s_arb_gain = s_run ? 1.0f : 0.0f;
+    __DMB();
+    s_arb_loading = 0u;
+    s_arb_active = 1u;
+    return 1u;
+}
+
+void EcgEngine_ArbStop(void)
+{
+    s_arb_active = 0u;
+    __DMB();
+    s_arb_loading = 0u;
+    s_arb_target_len = 0u;
+    s_arb_target_fs = 0.0f;
+    s_arb_wr = 0u;
+    s_arb_len = 0u;
+    s_arb_fs = 0.0f;
+    s_arb_step = 0.0f;
+    s_arb_phase = 0.0f;
+    s_arb_gain = 0.0f;
+}
+
+uint8_t EcgEngine_IsArbActive(void) { return s_arb_active; }
+uint32_t EcgEngine_GetArbLen(void) { return s_arb_len; }
+float EcgEngine_GetArbFs(void) { return s_arb_fs; }
+uint32_t EcgEngine_GetArbWritten(void) { return s_arb_wr; }
+uint8_t EcgEngine_IsArbLoading(void) { return s_arb_loading; }
+uint32_t EcgEngine_GetArbTargetLen(void) { return s_arb_target_len; }

@@ -441,9 +441,9 @@ def check_hum(host):
 # 5. Protocol parser
 # ===========================================================================
 def status_reply(run="1", amp="3.00", hum="0.00", hr="75.0", rhythm="normal",
-                 stream="1", bias="1.65", ci="400"):
+                 stream="1", bias="1.65", ci="400", arb="0"):
     return (f"OK run={run} amp={amp} hum={hum} hr={hr} rhythm={rhythm} stream={stream} "
-            f"amp_unit=Vpp bias={bias} ci={ci}")
+            f"amp_unit=Vpp bias={bias} ci={ci} arb={arb}")
 
 
 INFO_REPLY = ("OK ECG-Gen 1.1 data=MIT-BIH fs=2000 telemetry=400 amp_unit=Vpp hum=50Hz "
@@ -452,7 +452,8 @@ LIST_REPLY = "OK normal,bigeminy,trigeminy,couplet,vt,afib,lbbb,rbbb"
 HELP_REPLY = ("OK commands: PING INFO GET LIST HELP | SET AMP <0.1..3.3 Vpp> | "
               "SET BIAS <0..3.3 V> | SET HUM <0..3.3 Vpp> | SET HR <bpm> | "
               "SET CI <150..1500 ms> | SET RHYTHM <key> | "
-              "SET RUN <0|1> | SET STREAM <0|1>")
+              "SET RUN <0|1> | SET STREAM <0|1> | "
+              "ARB [BEGIN <n> <fs>|DATA <hex>|END|STOP]")
 
 
 def check_protocol(host):
@@ -816,6 +817,377 @@ def check_display_tap(host):
     return ok, msg
 
 
+# ===========================================================================
+# 12. ARB arbitrary waveform playback (engine + protocol)
+# ===========================================================================
+def arb_expected(samples, fs, n):
+    """Exact mirror of the engine's linear-interpolation loop (gain == 1)."""
+    samples = [int(x) for x in samples]
+    L = len(samples)
+    step = float(fs) / FS
+    phase = 0.0
+    out = []
+    for _ in range(n):
+        if L == 1:
+            raw = float(samples[0])
+        else:
+            idx = int(phase)
+            nxt = idx + 1 if idx + 1 < L else 0
+            frac = phase - idx
+            a = float(samples[idx])
+            b = float(samples[nxt])
+            raw = a + (b - a) * frac
+            phase += step
+            if phase >= float(L):
+                phase -= float(L)
+        out.append(int(raw + 0.5))
+    return np.array(out, dtype=np.uint16)
+
+
+def check_arb(host):
+    failures = []
+    notes = []
+    lib = host.lib
+
+    def ok(cond, label):
+        if not cond:
+            failures.append(label)
+
+    def pop_telemetry(limit=4096):
+        out = []
+        v = ctypes.c_uint16(0)
+        for _ in range(limit):
+            if not lib.shim_pop_telemetry(ctypes.byref(v)):
+                break
+            out.append(int(v.value))
+        return out
+
+    def proto_setup():
+        lib.shim_proto_pump()
+        host.capture_reset()
+
+    def cmd(text):
+        return host.command(text)
+
+    def pcmd(text):
+        """Protocol command with telemetry suppressed for clean single replies."""
+        r = cmd(text)
+        # cmd() returns the first line; strip any trailing CR (none expected).
+        return r
+
+    # ---- (a) engine API: validation, atomic append, incomplete end --------
+    host.init()
+    ok(lib.shim_arb_active() == 0 and lib.shim_arb_loading() == 0,
+       "init: ARB inactive and not loading")
+    ok(lib.shim_arb_len() == 0 and lib.shim_arb_fs() == 0.0 and
+       lib.shim_arb_written() == 0, "init: len/fs/written cleared")
+
+    bad_begins = [(0, 500.0), (32001, 500.0), (100, 49.0), (100, 49.99),
+                  (100, 2000.01), (100, 2001.0), (100, float("nan")),
+                  (100, float("inf")), (100, float("-inf")),
+                  (0, 2000.0), (0xFFFFFFFF, 2000.0)]
+    for cnt, fs in bad_begins:
+        ok(host.arb_begin(cnt, fs) == 0,
+           f"ArbBegin rejects count={cnt} fs={fs}")
+    ok(host.arb_loading() == 0 and host.arb_active() == 0,
+       "rejected ArbBegin leaves state idle")
+    ok(host.arb_append([10, 20]) == 0, "ArbAppend rejected while not loading")
+    ok(host.arb_end() == 0, "ArbEnd rejected while not loading")
+
+    ok(host.arb_begin(4, 500.0) == 1, "ArbBegin(4, 500) accepted")
+    ok(host.arb_loading() == 1 and host.arb_active() == 0 and
+       host.arb_written() == 0, "begin enters loading with written 0")
+    ok(host.arb_target_len() == 4, "target len 4 after begin")
+    ok(host.arb_append([0, 5000]) == 1, "append 2 samples accepted")
+    ok(host.arb_written() == 2, "written 2")
+    ok(host.arb_append([1, 2, 3]) == 0, "over-length append rejected atomically")
+    ok(host.arb_written() == 2, "over-length append leaves written 2")
+    ok(host.arb_append([100, 200]) == 1, "append remaining 2 samples")
+    ok(host.arb_written() == 4, "written 4")
+    ok(host.arb_append([300]) == 0, "append past target rejected")
+    ok(host.arb_written() == 4, "written stays 4")
+    ok(host.arb_end() == 1, "ArbEnd commits complete upload")
+    ok(host.arb_active() == 1 and host.arb_loading() == 0,
+       "ArbEnd active=1 loading=0")
+    ok(host.arb_len() == 4 and abs(host.arb_fs() - 500.0) < 1e-6,
+       "ArbEnd committed len 4 fs 500")
+
+    # (b) non-2000 Hz (500 Hz) linear interpolation & seamless wrap
+    hw = [0, 4095, 100, 200]
+    exp = arb_expected(hw, 500.0, 64)
+    out = host.render(64)
+    ok(np.array_equal(out, exp),
+       f"500 Hz interpolation mismatch: got {out[:16].tolist()} want {exp[:16].tolist()}")
+    ok(np.array_equal(out[:32], out[32:64]),
+       "500 Hz loop wraps seamlessly (two identical periods)")
+    ok(int(out[0]) == 0 and int(out[4]) == 4095 and int(out[8]) == 100,
+       "500 Hz exact samples land at step 4")
+
+    # invalid begin must not disturb an active waveform
+    out_before = host.render(8)
+    ok(host.arb_begin(0, 500.0) == 0, "invalid begin while active returns 0")
+    ok(host.arb_begin(10, 10.0) == 0, "out-of-range fs begin rejected while active")
+    ok(host.arb_active() == 1 and host.arb_len() == 4 and
+       abs(host.arb_fs() - 500.0) < 1e-6,
+       "invalid begin leaves active waveform intact")
+    out_after = host.render(8)
+    # phase continues; sequence expected from offset 8
+    ok(np.array_equal(out_after, arb_expected(hw, 500.0, 16)[8:16]),
+       "active playback continues seamlessly after rejected begin")
+
+    # starting a valid new begin stops playback safely
+    ok(host.arb_begin(5, 1000.0) == 1, "new begin while active accepted")
+    ok(host.arb_active() == 0 and host.arb_loading() == 1,
+       "new begin stops old playback and enters loading")
+    ok(host.arb_append([1, 2, 3]) == 1, "append 3 of 5")
+    ok(host.arb_end() == 0, "ArbEnd rejects incomplete upload")
+    ok(host.arb_loading() == 1 and host.arb_active() == 0,
+       "incomplete end stays loading")
+    ok(host.arb_append([4, 5]) == 1, "append remaining 2")
+    ok(host.arb_end() == 1, "ArbEnd succeeds after completion")
+    ok(host.arb_len() == 5, "committed len 5")
+    host.arb_stop()
+    ok(host.arb_active() == 0 and host.arb_loading() == 0 and
+       host.arb_len() == 0 and host.arb_fs() == 0.0,
+       "ArbStop clears active/loading/len/fs")
+    host.arb_stop()             # idempotent
+    ok(host.arb_active() == 0, "ArbStop idempotent")
+
+    # ---- (c) 2000 Hz exact pass-through, immune to all ECG settings -------
+    host.configure(rhythm="normal", hr=75.0, amp=3.0, hum=0.0, ci=400.0,
+                   bias=1.65)
+    lib.shim_set_streaming(1)
+    lib.shim_set_running(1)
+    samples = [(i * 37 + 100) % 4096 for i in range(64)]
+    host.arb_load(samples, 2000.0)
+    out = host.render(len(samples) * 3 + 7)
+    exp = np.array((samples * 4)[:len(out)], dtype=np.uint16)
+    ok(np.array_equal(out, exp),
+       f"2000 Hz exact passthrough mismatch: first diff at "
+       f"{int(np.argmax(out != exp)) if not np.array_equal(out, exp) else -1}")
+
+    # Change every built-in setting dramatically: ARB output must not move.
+    lib.shim_set_amp(0.1)
+    lib.shim_set_bias(0.0)
+    lib.shim_set_hum(3.3)
+    lib.shim_set_hr(300.0)
+    lib.shim_set_rhythm(4)      # vt
+    lib.shim_set_ci(150.0)
+    out2 = host.render(len(samples) * 2)
+    out3 = host.render(len(samples))
+    total = len(out) + len(out2) + len(out3)
+    exp_all = np.array((samples * (total // len(samples) + 2))[:total],
+                       dtype=np.uint16)
+    ok(np.array_equal(np.concatenate([out, out2, out3]), exp_all),
+       "AMP/BIAS/HUM/HR/RHYTHM/CI changes do not affect ARB output "
+       "(phase-continuous exact pass-through)")
+
+    # single-sample waveform
+    host.configure()
+    lib.shim_set_running(1)
+    host.arb_load([1234], 2000.0)
+    single = host.render(20)
+    ok(np.all(single == 1234), "len=1 ARB outputs constant sample")
+
+    # ---- (d) 400 Sa/s telemetry and display taps during ARB --------------
+    host.configure(rhythm="normal", hr=75.0, amp=3.0, hum=0.0, ci=400.0,
+                   bias=1.65)
+    lib.shim_set_streaming(1)
+    lib.shim_set_running(1)
+    host.arb_load(samples, 2000.0)
+    host.drain_display()
+    pop_telemetry()
+    chunks = []
+    disp = []
+    tel = []
+    for _ in range(8):
+        chunks.append(host.render(250))
+        disp.extend(host.drain_display())
+        tel.extend(pop_telemetry())
+    full = np.concatenate(chunks)
+    expected_cycle = np.array((samples * 5)[:250], dtype=np.uint16)
+    ok(np.array_equal(chunks[0], expected_cycle), "chunked ARB render exact")
+    expect_tap = [int(x) for x in full[4::5]]
+    ok(len(disp) == 400 and disp == expect_tap,
+       f"ARB display tap 400 Sa/s every 5th sample (got {len(disp)})")
+    ok(len(tel) == 400 and tel == expect_tap,
+       f"ARB telemetry tap 400 Sa/s matches display (got {len(tel)})")
+
+    # ---- (e) RUN 0/1 fades to 1.65 V mid-scale and returns exactly -------
+    host.configure(rhythm="normal", hr=75.0, amp=3.0, hum=0.0, ci=400.0,
+                   bias=1.65)
+    lib.shim_set_streaming(0)
+    lib.shim_set_running(1)
+    host.arb_load([4095], 2000.0)
+    on = host.render(16)
+    ok(np.all(on == 4095), "RUN 1 steady output equals raw sample 4095")
+    lib.shim_set_running(0)
+    off = host.render(12000)
+    ok(int(off[0]) in (4090, 4091, 4092),
+       f"RUN 0 first sample smooth step (got {int(off[0])}, prev 4095)")
+    diffs = np.diff(off.astype(np.int32))
+    ok(int(diffs.max()) <= 0, "RUN 0 fade strictly non-increasing")
+    ok(int(off[-4000:].min()) == 2048 and int(off[-4000:].max()) == 2048,
+       f"RUN 0 settles at ECG_DAC_MID 2048 (tail range "
+       f"[{int(off[-4000:].min())},{int(off[-4000:].max())}])")
+    lib.shim_set_running(1)
+    rec = host.render(12000)
+    ok(2044 <= int(rec[0]) <= 2052,
+       f"RUN 1 first sample resumes near mid-scale (got {int(rec[0])})")
+    rd = np.diff(rec.astype(np.int32))
+    ok(int(rd.min()) >= 0, "RUN 1 recovery monotonic non-decreasing")
+    ok(int(rec[-4000:].min()) == 4095 and int(rec[-4000:].max()) == 4095,
+       "RUN 1 fully recovers exact raw output 4095")
+
+    # ---- (f) 750 Hz fractional step (wrap mid-period) ---------------------
+    host.configure(rhythm="normal", hr=75.0, amp=3.0, hum=0.0, ci=400.0,
+                   bias=1.65)
+    lib.shim_set_running(1)
+    hw750 = [0, 300, 900, 4095, 2048, 100, 30, 3000]
+    host.arb_load(hw750, 750.0)
+    out750 = host.render(80)
+    exp750 = arb_expected(hw750, 750.0, 80)
+    ok(np.array_equal(out750, exp750),
+       f"750 Hz interpolation mismatch: got {out750[:12].tolist()} "
+       f"want {exp750[:12].tolist()}")
+
+    # ---- (g) ARB STOP returns cleanly to the built-in ECG ----------------
+    host.configure(rhythm="vt", hr=75.0, amp=3.0, hum=0.0, ci=400.0,
+                   bias=1.65)
+    lib.shim_set_running(1)
+    host.render(500)            # vt voice active
+    host.arb_load([0, 4095] * 16, 500.0)
+    arb_out = host.render(100)
+    ok(np.array_equal(arb_out, arb_expected([0, 4095] * 16, 500.0, 100)),
+       "ARB playback active before stop")
+    lib.shim_set_rhythm(lib.shim_rhythm_from_key(b"normal"))
+    host.arb_stop()
+    ok(host.arb_active() == 0 and host.arb_len() == 0,
+       "ArbStop clears ARB state")
+    post = host.render(20000)
+    starts, types, rhos = dsp.detect_beats(post, ["tpl_normal"])
+    ok(len(starts) >= 5, f"built-in beats detected after ARB stop ({len(starts)})")
+    if len(starts) > 0:
+        ok(int(starts[0]) == 0 and types[0] == "normal",
+           f"clean restart: first beat normal at sample 0 (got {int(starts[0])} {types[:2]})")
+    if len(starts) >= 3:
+        mhr = dsp.mean_hr_bpm(starts, 1)
+        ok(abs(mhr - 75.0) < 2.0, f"built-in HR restored ~75 bpm (got {mhr:.2f})")
+    ok(int(post.max()) > 3800 and int(post.min()) < 220,
+       f"built-in amplitude restored (range [{int(post.min())},{int(post.max())}])")
+
+    # ---- (h) protocol: ARB command contract -------------------------------
+    host.configure(rhythm="normal", hr=75.0, amp=3.0, hum=0.0, bias=1.65,
+                   ci=400.0)
+    lib.shim_set_streaming(1)
+    host.proto_init()
+    proto_setup()
+
+    ok(cmd("ARB") == "OK arb active=0 len=0 fs=0.0", "ARB query idle")
+    ok(cmd("GET") == status_reply(), "GET includes arb=0")
+
+    for bad in ["ARB BEGIN", "ARB BEGIN 0", "ARB BEGIN 32001",
+                "ARB BEGIN -1", "ARB BEGIN 10.5", "ARB BEGIN abc",
+                "ARB BEGIN 100 49.9", "ARB BEGIN 100 2000.1",
+                "ARB BEGIN 100 nan", "ARB BEGIN 100 inf",
+                "ARB BEGIN 100 abc", "ARB BEGIN 100 500 extra",
+                "ARB BEGIN 99999999999999999999"]:
+        ok(cmd(bad) == "ERR bad arb params", f"{bad!r} -> ERR bad arb params")
+    ok(cmd("ARB DATA 000") == "ERR arb not started", "ARB DATA before BEGIN")
+    ok(cmd("ARB END") == "ERR arb not started", "ARB END before BEGIN")
+    ok(cmd("ARB STOP") == "OK arb active=0", "ARB STOP idle is OK")
+    ok(cmd("ARB") == "OK arb active=0 len=0 fs=0.0", "ARB still idle")
+
+    ok(cmd("ARB BEGIN 4 500") == "OK arb begin len=4 fs=500.0",
+       "ARB BEGIN 4 500 reply")
+    ok(cmd("ARB") == "OK arb active=0 len=0 fs=0.0",
+       "ARB query while loading reports not loaded")
+    ok(cmd("GET") == status_reply(), "GET arb=0 while loading")
+    ok(cmd("ARB DATA") == "ERR bad arb data", "ARB DATA empty rejected")
+    ok(cmd("ARB DATA 0001") == "ERR bad arb data", "ARB DATA non-multiple of 3")
+    ok(cmd("ARB DATA 00G") == "ERR bad arb data", "ARB DATA non-hex rejected")
+    ok(cmd("ARB DATA 000 111") == "ERR bad arb data", "ARB DATA extra token rejected")
+    ok(host.arb_written() == 0, "rejected DATA batches wrote nothing")
+    ok(cmd("ARB DATA 000fff") == "OK arb rx=2/4", "ARB DATA lowercase hex")
+    ok(cmd("arB dAtA aBc") == "OK arb rx=3/4", "ARB DATA mixed hex, case-insensitive cmd")
+    ok(cmd("ARB DATA 000111") == "ERR bad arb data",
+       "ARB DATA overflow batch rejected atomically")
+    ok(host.arb_written() == 3, "overflow batch left written at 3")
+    ok(cmd("ARB END") == "ERR arb incomplete", "ARB END incomplete rejected")
+    ok(cmd("ARB DATA 123") == "OK arb rx=4/4", "ARB DATA final sample")
+    ok(cmd("ARB END") == "OK arb active=1 len=4 fs=500.0", "ARB END reply")
+    ok(cmd("ARB") == "OK arb active=1 len=4 fs=500.0", "ARB query active")
+    ok(cmd("GET") == status_reply(arb="1"), "GET arb=1 while active")
+    ok(cmd("ARB BEGIN 0") == "ERR bad arb params",
+       "invalid BEGIN while active rejected")
+    ok(cmd("ARB") == "OK arb active=1 len=4 fs=500.0",
+       "active waveform survives invalid BEGIN")
+    ok(cmd("ARB STOP") == "OK arb active=0", "ARB STOP reply")
+    ok(cmd("ARB") == "OK arb active=0 len=0 fs=0.0", "ARB query after STOP")
+    ok(cmd("GET") == status_reply(), "GET arb=0 after STOP")
+    ok(cmd("ARB STOP") == "OK arb active=0", "ARB STOP idempotent")
+
+    # default fs = 2000, single sample, max length, stop while loading
+    ok(cmd("ARB BEGIN 2") == "OK arb begin len=2 fs=2000.0",
+       "ARB BEGIN default fs 2000")
+    ok(cmd("ARB DATA 000001") == "OK arb rx=2/2", "ARB DATA 2/2")
+    ok(cmd("ARB END") == "OK arb active=1 len=2 fs=2000.0", "ARB END default fs")
+    ok(cmd("ARB BEGIN 1 123.5") == "OK arb begin len=1 fs=123.5",
+       "ARB BEGIN fractional fs formatting")
+    ok(cmd("ARB DATA 7ff") == "OK arb rx=1/1", "ARB DATA single sample")
+    ok(cmd("ARB END") == "OK arb active=1 len=1 fs=123.5", "ARB END single sample")
+    ok(cmd("ARB BEGIN 32000 1000") == "OK arb begin len=32000 fs=1000.0",
+       "ARB BEGIN max count 32000")
+    ok(cmd("ARB DATA 000") == "OK arb rx=1/32000", "ARB DATA after max begin")
+    ok(cmd("ARB STOP") == "OK arb active=0", "ARB STOP while loading")
+    ok(lib.shim_arb_loading() == 0 and lib.shim_arb_active() == 0,
+       "STOP while loading clears loading")
+    ok(cmd("ARB DATA 000") == "ERR arb not started",
+       "ARB DATA after STOP while loading rejected")
+    ok(cmd("ARB FOO") == "ERR unknown command", "ARB unknown subcommand")
+
+    # full 48-sample batches (144 hex chars) with a single 1550-byte RX burst
+    host.configure(rhythm="normal", hr=75.0, amp=3.0, hum=0.0, bias=1.65,
+                   ci=400.0)
+    lib.shim_set_streaming(1)
+    host.proto_init()
+    proto_setup()
+    big = [(i * 13 + 7) % 4096 for i in range(480)]
+    ok(cmd("ARB BEGIN 480 2000") == "OK arb begin len=480 fs=2000.0",
+       "ARB BEGIN 480")
+    host.capture_reset()
+    blob = bytearray()
+    for b in range(10):
+        batch = big[b * 48:(b + 1) * 48]
+        hx = "".join(f"{v:03X}" for v in batch)
+        blob += f"ARB DATA {hx}\r\n".encode("ascii")
+    ok(len(blob) > 512 and len(blob) < 2048,
+       f"rx burst is {len(blob)} B (tests 2048 B RX ring)")
+    host.proto_rx(bytes(blob))
+    rawtxt = host.proto_pump().decode("ascii", errors="replace")
+    replies = [ln for ln in rawtxt.split("\r\n") if ln]
+    want_replies = [f"OK arb rx={(b + 1) * 48}/480" for b in range(10)]
+    ok(replies == want_replies,
+       f"10 batched DATA replies in one burst (got {len(replies)} lines, first {replies[:2]})")
+    ok(cmd("ARB END") == "OK arb active=1 len=480 fs=2000.0", "ARB END 480")
+    out480 = host.render(960)
+    exp480 = np.array(big + big, dtype=np.uint16)
+    ok(np.array_equal(out480, exp480),
+       "480-sample waveform exact 2000 Hz passthrough")
+    lib.shim_arb_stop()
+
+    notes.append("engine API validation/atomic append/incomplete end; "
+                 "2000 Hz 64-sample exact pass-through unaffected by AMP/BIAS/HUM/HR/RHYTHM/CI; "
+                 "500 Hz & 750 Hz linear interpolation + seamless wrap; len=1 constant; "
+                 "400 Sa/s telemetry/display taps; RUN 0 fade to 2048 and exact RUN 1 recovery; "
+                 "clean built-in restart after STOP")
+    msg = ("ARB arbitrary waveform: " + "; ".join(notes) +
+           "; protocol ARB status/BEGIN/DATA/END/STOP/exact errors + 2048 B RX burst")
+    if failures:
+        msg += f"; {len(failures)} failures: " + " | ".join(failures[:10])
+    return not failures, msg
+
+
 CHECKS = [
     ("1 HR accuracy", check_hr_accuracy),
     ("2 PVC timing", check_pvc_timing),
@@ -828,6 +1200,7 @@ CHECKS = [
     ("9 bias swing centre", check_bias_centre),
     ("10 bias ramp", check_bias_ramp),
     ("11 display tap", check_display_tap),
+    ("12 ARB arbitrary waveform", check_arb),
 ]
 
 
