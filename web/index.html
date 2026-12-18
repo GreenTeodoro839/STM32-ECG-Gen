@@ -130,7 +130,7 @@
     <div class="control">
       <div class="row"><label for="amp">幅度（Vpp）</label><span class="value"><span id="ampVal">3.00</span> Vpp</span></div>
       <input type="range" id="amp" min="0.1" max="3.3" step="0.05" value="3">
-      <div class="hint">DAC 单端 0–3.3 V，直流偏置 1.65 V；幅度按所选节律的峰-峰值缩放，并以 1.65 V 为峰峰中心。1 Vpp → 1.15–2.15 V，3.3 Vpp → 0–3.3 V。</div>
+      <div class="hint">DAC 单端 0–3.3 V；幅度按所选节律的峰-峰值缩放。直流偏置 0–3.3 V 可调（默认 1.65 V），是峰峰值的中心：默认偏置下 1 Vpp → 1.15–2.15 V，3.3 Vpp → 0–3.3 V。</div>
     </div>
 
     <div class="control">
@@ -181,7 +181,7 @@
   IEEE Eng in Med and Biol 20(3):45-50 (2001). DOI 10.1109/51.932724 ·
   <a href="https://physionet.org/content/mitdb/1.0.0/" target="_blank" rel="noreferrer">physionet.org/content/mitdb</a><br>
   用 Chrome / Edge 直接打开本文件即可连接设备，不需要本地服务器；若浏览器限制 file://，再运行 <code>python tools/serve_webui.py</code> 作为备选。<br>
-  DAC 输出：0–3.3 V 单端，中心 1.65 V；网页纵轴直接显示 PA4 电压。
+  DAC 输出：0–3.3 V 单端；直流偏置可调（默认 1.65 V），是峰峰值摆动的中心，网页纵轴直接显示 PA4 电压。偏置、PVC 联律间期和自定义序列请在板载界面设置，或用串口命令 SET BIAS、SET CI、SET SEQ。
 </footer>
 
 <script>
