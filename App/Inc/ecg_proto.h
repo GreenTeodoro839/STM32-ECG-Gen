@@ -13,16 +13,18 @@
  *                             default 1.65; clamped, not rail-limited
  *   SET HUM <0..3.3>          additive 50 Hz power-line interference, Vpp
  *   SET HR  <30..200>         heart rate, bpm
- *   SET CI  <150..1500>       PVC coupling interval in ms (integer; also
- *                             limited to 80 % of the normal R-R interval)
+ *   SET CI  <150..1500>       PVC coupling interval in ms: a number parsed
+ *                             like AMP/HR and clamped to 150..1500; the
+ *                             engine also limits it to 80 % of the normal
+ *                             R-R interval.  GET prints ci as integer ms.
  *   SET RHYTHM <key>          normal|bigeminy|trigeminy|couplet|vt|afib|
  *                             lbbb|rbbb|custom
  *   SET SEQ <T>,<ms>[,<T>,<ms>...]
  *                             define the custom sequence without switching
  *                             rhythm: T is N|V|L|R (case-insensitive), ms is
  *                             clamped to 200..3000, 1..16 pairs
- *   SET RUN <0|1>             ECG on/off (off fades the ECG to the bias level;
- *                             additive hum, if set, remains)
+ *   SET RUN <0|1>             output on/off (off fades ECG and hum to the
+ *                             bias level)
  *   SET STREAM <0|1>          waveform telemetry on/off
  *
  * Replies:
@@ -32,7 +34,8 @@
  *   SET SEQ / SEQ -> OK seq=<T>,<ms>[,<T>,<ms>...]  (canonical upper-case T,
  *     integer ms actually stored, e.g. OK seq=N,800,V,400,N,1200)
  *   ERR bad sequence          malformed SET SEQ (state unchanged)
- *   ERR bad number / ERR out of range / ERR unknown ...   as before
+ *   ERR bad number / ERR unknown ...   as before (non-numeric numeric-setting
+ *     values are always "ERR bad number"; numeric values are clamped)
  *   INFO -> OK ECG-Gen 1.1 data=MIT-BIH fs=2000 telemetry=400 amp_unit=Vpp
  *           hum=50Hz rhythms=normal,...,rbbb,custom proto=2
  *   LIST -> OK normal,bigeminy,trigeminy,couplet,vt,afib,lbbb,rbbb,custom

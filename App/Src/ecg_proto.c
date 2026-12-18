@@ -100,8 +100,9 @@ static int parse_float(const char *s, float *out)
     return 1;
 }
 
-/* Strict unsigned decimal integer of n digits: no sign, no fraction.
- * Very large values saturate; callers range-check or clamp. */
+/* Strict unsigned decimal integer of n digits (used by the custom sequence
+ * slot intervals): no sign, no fraction.  Very large values saturate so the
+ * caller can clamp them to 3000 ms. */
 static int parse_uint_n(const char *s, size_t n, uint32_t *out)
 {
     uint32_t v = 0u;
@@ -116,11 +117,6 @@ static int parse_uint_n(const char *s, size_t n, uint32_t *out)
     }
     *out = v;
     return 1;
-}
-
-static int parse_uint(const char *s, uint32_t *out)
-{
-    return parse_uint_n(s, strlen(s), out);
 }
 
 static uint8_t usb_ready(void)
@@ -318,14 +314,11 @@ static void handle_line(char *line)
             EcgEngine_SetHeartRate(v);
             reply_get();
         } else if (ci_equal(key, "CI")) {
-            uint32_t ms;
-            if (!parse_uint(val, &ms)) { err("bad number"); return; }
-            if (ms < (uint32_t)ECG_CI_MIN_MS ||
-                ms > (uint32_t)ECG_CI_MAX_MS) {
-                err("out of range");
-                return;
-            }
-            EcgEngine_SetCouplingMs((float)ms);
+            /* Same numeric-setting rule as AMP/HR/HUM/BIAS: parse a float
+             * and let the engine clamp to 150..1500 ms. */
+            float v;
+            if (!parse_float(val, &v)) { err("bad number"); return; }
+            EcgEngine_SetCouplingMs(v);
             reply_get();
         } else if (ci_equal(key, "RHYTHM")) {
             int r = EcgEngine_RhythmFromKey(val);
