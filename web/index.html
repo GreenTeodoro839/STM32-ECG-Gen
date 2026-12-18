@@ -117,6 +117,7 @@
         <option value="afib">心房颤动（AFib）</option>
         <option value="lbbb">左束支阻滞（LBBB）</option>
         <option value="rbbb">右束支阻滞（RBBB）</option>
+        <option value="custom">自定义序列（CUSTOM）</option>
       </select>
     </div>
 
@@ -222,12 +223,12 @@
 
   const RHYTHM_NAMES = {
     normal: "正常", bigeminy: "二联律", trigeminy: "三联律", couplet: "成对 PVC",
-    vt: "VT", afib: "AFib", lbbb: "LBBB", rbbb: "RBBB",
+    vt: "VT", afib: "AFib", lbbb: "LBBB", rbbb: "RBBB", custom: "自定义",
   };
   const RHYTHM_FULL = {
     normal: "正常窦性", bigeminy: "PVC 二联律", trigeminy: "PVC 三联律",
     couplet: "PVC 成对", vt: "室性心动过速", afib: "心房颤动",
-    lbbb: "左束支阻滞", rbbb: "右束支阻滞",
+    lbbb: "左束支阻滞", rbbb: "右束支阻滞", custom: "自定义序列",
   };
 
   const state = {
@@ -314,14 +315,10 @@
       els.portLabel.textContent = usb ? "已连接 " + usb : "已连接";
       els.deviceInfo.textContent = "USB CDC 已打开。正在读取设备信息…";
       logLine("// 已打开串口 " + (usb || ""));
+      // 连接时只读取设备状态，不下发 SET，避免覆盖板上调好的参数。
       send("INFO");
-      send("SET AMP " + Number(state.amp).toFixed(2));
-      send("SET HUM " + Number(state.hum).toFixed(2));
-      send("SET HR " + Number(state.hr).toFixed(0));
-      send("SET RHYTHM " + state.rhythm);
-      send("SET RUN " + (state.run ? "1" : "0"));
-      send("SET STREAM " + (state.streaming ? "1" : "0"));
       send("GET");
+      send("SEQ");
       readLoop(port);
     } catch (err) {
       if (err && err.name === "NotFoundError") {
