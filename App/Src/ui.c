@@ -406,9 +406,7 @@ static void ui_build_main(uint32_t now)
     char ebuf[64];
     char bar[5];
     uint16_t lw;
-    uint16_t ww;
     int16_t left_col;
-    int16_t right_col;
     const char *line;
     const char *label_str;
     const char *unit;
@@ -538,21 +536,12 @@ static void ui_build_main(uint32_t now)
         }
         hint_fg = COL_HINT;
     }
-    /* Row 13: left prompt/hint, right-aligned schematic tag
-     * (UI_STR_PREVIEW_TAG).  Indent the prompt by one column like rows
-     * 8..12; if the prompt plus the tag does not fit, start at column 0. */
+    /* Row 13: left prompt/hint, indented by one column like rows 8..12 when
+     * it fits within the 30-column screen. */
     lw = ui_utf8_width(line);
-    ww = ui_utf8_width(UI_STR_PREVIEW_TAG);
-    left_col = 1;
-    if ((uint16_t)left_col + lw + ww > (uint16_t)UI_COLS) {
-        left_col = 0;
-    }
-    right_col = (int16_t)((uint16_t)UI_COLS - ww);
+    left_col = ((uint16_t)1u + lw <= (uint16_t)UI_COLS) ? 1 : 0;
     want_fill_row(13u, hint_fg, COL_BG);
     want_utf8_at(13u, left_col, line, hint_fg, COL_BG);
-    if (ww > 0u && (int16_t)(left_col + (int16_t)lw) <= right_col) {
-        want_utf8_at(13u, right_col, UI_STR_PREVIEW_TAG, COL_HINT, COL_BG);
-    }
 
     /* Row 14: fixed footer. */
     want_fill_row(14u, COL_FOOT_FG, COL_FOOT_BG);

@@ -83,7 +83,6 @@ S_TITLE = "心电发生器"
 S_OUT_ON = "输出:开"
 S_OUT_OFF = "输出:关"
 S_CLIP = "削顶"
-S_PREVIEW_TAG = "示意"
 S_LBL_RHYTHM = "心电节律"
 S_LBL_HR = "心率"
 S_LBL_AMP = "波形幅度"
@@ -198,19 +197,11 @@ def _place_cells(cells, col, text):
 
 
 def row13_cells_for(left: str):
-    """Expected row 13: left prompt (indented like rows 8..12 when it fits)
-    plus the right-aligned schematic tag "示意"."""
-    wbuf = S_PREVIEW_TAG
+    """Expected row 13: left prompt indented like rows 8..12 when it fits."""
     lw = wide_width(left)
-    ww = wide_width(wbuf)
-    left_col = 1
-    if left_col + lw + ww > 30:
-        left_col = 0
-    right_col = 30 - ww
+    left_col = 1 if (1 + lw <= 30) else 0
     cells = [" "] * 30
     _place_cells(cells, left_col, left)
-    if ww > 0 and left_col + lw <= right_col:
-        _place_cells(cells, right_col, wbuf)
     return [WIDE_CONT if c is None else ord(c) for c in cells]
 
 
@@ -439,9 +430,7 @@ def check_main_layout(host):
 
     c.eq(host.peek_row(13), row13_text_for(S_HINT_RHYTHM), "row 13 idle hint for sel 0")
     c.eq(host.peek_cells(13), row13_cells_for(S_HINT_RHYTHM), "row 13 hint cells")
-    c.ok(host.peek_row(13).endswith(S_PREVIEW_TAG),
-         f"row 13 shows schematic tag: {host.peek_row(13)!r}")
-    c.ok(not host.peek_row(13).endswith("s"), f"row 13 has no time window label: {host.peek_row(13)!r}")
+    c.ok(not host.peek_row(13).rstrip().endswith("s"), f"row 13 has no time window label: {host.peek_row(13)!r}")
     check_wide_markers(c, 13, host.peek_cells(13), "initial row 13")
     c.eq(host.peek_row(14), line_row(S_FOOTER), "row 14 footer text")
     c.eq(wide_width(S_FOOTER), 30, "footer text is 30 cells wide")
@@ -630,7 +619,7 @@ def check_numeric_input(host):
     amber_xs = np.nonzero(row9 == INPUT_BG)[1]
     c.ok(len(amber_xs) > 0 and int(amber_xs.min()) == 18 * 8 and int(amber_xs.max()) == 29 * 8 - 1,
          f"amber box spans cols 18..28 (x 144..231)")
-    c.eq(colors_in(band(img, 13)), {BG, AMBER, HINT}, "editing hint amber + window label hint colour")
+    c.eq(colors_in(band(img, 13)), {BG, AMBER}, "editing hint amber colour")
     c.eq(colors_in(row9), {SEL_BG, SEL_FG, INPUT_BG, INPUT_FG}, "HR row edit colors")
     host.tap(15)
     c.eq(host.state(), {"page": "main", "sel": 1, "editing": 0}, "KEY15 confirms and exits editing")
@@ -1187,7 +1176,7 @@ def check_key16_output_longpress(host):
     img = host.canvas()
     row13 = band(img, 13)
     c.ok(int(np.count_nonzero(row13 == AMBER)) > 50, "hold progress text drawn in amber")
-    c.eq(colors_in(row13), {BG, AMBER, HINT}, "hold progress row 13 colors + window label")
+    c.eq(colors_in(row13), {BG, AMBER}, "hold progress row 13 colors")
     host.set_time(1999)
     host.ui_task()
     c.eq(host.peek_row(13), row13_text_for(S_HOLD_RESET + " [### ]"), "hold progress [### ] at 1999 ms")
@@ -1217,7 +1206,7 @@ def check_key16_output_longpress(host):
         host.set_time(t)
         host.pump()             # finish any chunked redraw at this timestamp
         c.eq(host.peek_row(13), row13_text_for(S_HOLD_RESET + f" [{bar}]"), f"hold progress [{bar}] at {t} ms")
-        c.eq(colors_in(band(host.canvas(), 13)), {BG, AMBER, HINT}, f"hold progress amber at {t} ms")
+        c.eq(colors_in(band(host.canvas(), 13)), {BG, AMBER}, f"hold progress amber at {t} ms")
     c.eq(host.lib.shim_is_running(), 1, "restore at 2000 ms keeps running 1")
     host.set_time(3500)
     host.inject_release(16)
@@ -2026,7 +2015,7 @@ TPL_RANGE = {
     "lbbb": (-670, 1285),
     "rbbb": (-1017, 1106),
 }
-TAG_CELLS = [ord("示"), WIDE_CONT, ord("意"), WIDE_CONT]
+TAG_CELLS = None  # removed; row 13 shows only the clean contextual hint
 
 
 def y_of_volts(v):
@@ -2056,24 +2045,22 @@ def baseline_y_for(mn, mx, amp, bias):
 def check_static_preview(host):
     c = Chk()
 
-    # ---- row 13 always shows the concise schematic tag, never a time window
+    # ---- row 13 shows clean contextual prompt only, never a time window
     for rhythm, hr in (("normal", 15.0), ("normal", 75.0), ("normal", 300.0),
                        ("vt", 75.0), ("lbbb", 75.0), ("rbbb", 75.0),
                        ("bigeminy", 75.0), ("trigeminy", 75.0), ("couplet", 75.0),
                        ("afib", 75.0), ("afib", 300.0)):
         fresh(host, rhythm=rhythm, hr=hr)
         c.eq(host.peek_row(13), row13_text_for(S_HINT_RHYTHM),
-             f"row13 hint/tag {rhythm}@{hr}")
-        c.eq(host.peek_cells(13)[26:30], TAG_CELLS, f"row13 right tag 示意 {rhythm}@{hr}")
+             f"row13 hint {rhythm}@{hr}")
         c.ok(not host.peek_row(13).rstrip().endswith("s"),
              f"row13 no time label {rhythm}@{hr}: {host.peek_row(13)!r}")
 
-    # numeric idle prompt also fits beside the tag on one row
+    # numeric idle prompt fits cleanly on row 13
     fresh(host)
     host.tap(8)
     c.eq(host.state()["sel"], 1, "HR row selected")
-    c.eq(host.peek_row(13), row13_text_for(S_HINT_NUM), "HR idle hint + 示意")
-    c.eq(host.peek_cells(13)[26:30], TAG_CELLS, "HR hint does not overlap 示意")
+    c.eq(host.peek_row(13), row13_text_for(S_HINT_NUM), "HR idle hint")
     c.eq(wide_width(host.peek_row(13)), 30, "row13 visible text spans 30 cells without overlap")
 
     # ---- the one-cycle schematic is independent of HR for every rhythm
@@ -2491,7 +2478,6 @@ def check_snapshots(host):
     c.eq(host.peek_row(11), param_row(S_LBL_BIAS, "1.65 V"), "main_normal row11 BIAS")
     c.eq(host.peek_row(12), param_row(S_LBL_HUM, "0.00 Vpp"), "main_normal row12 HUM")
     c.eq(host.peek_row(13), row13_text_for(S_HINT_RHYTHM), "main_normal row13 hint")
-    c.eq(host.peek_cells(13)[26:30], TAG_CELLS, "main_normal row13 shows 示意 tag")
     c.eq(host.peek_row(14), line_row(S_FOOTER), "main_normal row14 footer")
     c.eq(host.seg_value(), 75, "main_normal 7-seg 75")
     c.eq(colors_in(band(img, 8)), {SEL_BG, SEL_FG}, "main_normal row8 white selected")
@@ -2513,7 +2499,6 @@ def check_snapshots(host):
     c.eq(host.state(), {"page": "main", "sel": 1, "editing": 1}, "main_input_hr state editing")
     c.eq(host.peek_row(9), edit_row(S_LBL_HR, "120", S_UNIT_BPM), "main_input_hr row9 120_ 次/分")
     c.eq(host.peek_row(13), row13_text_for(S_INPUT_HINT + " 15-300"), "main_input_hr editing hint")
-    c.eq(host.peek_cells(13)[26:30], TAG_CELLS, "main_input_hr row13 示意 tag")
     row9 = band(img, 9)
     c.ok(int(np.count_nonzero(row9 == INPUT_BG)) > 400, "main_input_hr: amber input box in HR row")
     c.ok(int(np.count_nonzero(row9 == INPUT_FG)) > 30, "main_input_hr: black text in amber box")
@@ -2534,7 +2519,6 @@ def check_snapshots(host):
     c.eq(host.peek_row(11), param_row(S_LBL_BIAS, "1.65 V"), "main_clip_hum row11 BIAS")
     c.eq(host.peek_row(12), param_row(S_LBL_HUM, "0.50 Vpp"), "main_clip_hum row12 HUM")
     c.eq(host.peek_row(13), row13_text_for(S_HINT_RHYTHM), "main_clip_hum row13 hint")
-    c.eq(host.peek_cells(13)[26:30], TAG_CELLS, "main_clip_hum row13 示意 tag")
     c.eq(host.seg_value(), 75, "main_clip_hum 7-seg 75")
     chip = img[0:16, 208:240]
     c.eq(colors_in(chip), {CLIP_BG, CLIP_FG}, "main_clip_hum: clip chip colours")
@@ -2579,7 +2563,6 @@ def check_snapshots(host):
     c.eq(host.peek_row(8), rhythm_row(0), "main_off row8 normal rhythm still shown")
     c.eq(host.peek_row(9), param_row(S_LBL_HR, "75 次/分"), "main_off row9 HR")
     c.eq(host.peek_row(13), row13_text_for(S_HINT_RHYTHM), "main_off row13 hint")
-    c.eq(host.peek_cells(13)[26:30], TAG_CELLS, "main_off row13 示意 tag")
     c.eq(host.seg_value(), SEG_BLANK, "main_off: 7-seg blank")
     c.eq(colors_in(band(img, 0)), {HDR_BG, TEXT, OFF, HB_OFF}, "main_off header colours incl. dark-red heartbeat")
     c.eq(hb_pixel(img), HB_OFF, "main_off: heartbeat dark red")
@@ -2600,7 +2583,6 @@ def check_snapshots(host):
     c.eq(host.peek_row(0), header_row(True, False), "main_bigeminy header text")
     c.eq(host.peek_row(8), rhythm_row(1), "main_bigeminy row8 2 室早二联律")
     c.eq(host.peek_row(13), row13_text_for(S_HINT_RHYTHM), "main_bigeminy row13 hint")
-    c.eq(host.peek_cells(13)[26:30], TAG_CELLS, "main_bigeminy row13 示意 tag")
     c.eq(colors_in(band(img, 0)), {HDR_BG, TEXT, ON}, "main_bigeminy header colours")
     c.ok(int(np.count_nonzero(img[16:128, 26:] == WAVE)) > 300,
          f"main_bigeminy: green trace ({int(np.count_nonzero(img[16:128, 26:] == WAVE))} px)")
