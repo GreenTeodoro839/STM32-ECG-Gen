@@ -197,9 +197,9 @@ def _place_cells(cells, col, text):
 
 
 def row13_cells_for(left: str):
-    """Expected row 13: left prompt indented like rows 8..12 when it fits."""
+    """Expected row 13: contextual prompt centered across the 30 columns."""
     lw = wide_width(left)
-    left_col = 1 if (1 + lw <= 30) else 0
+    left_col = (30 - lw) // 2 if lw < 30 else 0
     cells = [" "] * 30
     _place_cells(cells, left_col, left)
     return [WIDE_CONT if c is None else ord(c) for c in cells]

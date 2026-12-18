@@ -536,10 +536,9 @@ static void ui_build_main(uint32_t now)
         }
         hint_fg = COL_HINT;
     }
-    /* Row 13: left prompt/hint, indented by one column like rows 8..12 when
-     * it fits within the 30-column screen. */
+    /* Row 13: contextual prompt/hint, centered across the 30-column row. */
     lw = ui_utf8_width(line);
-    left_col = ((uint16_t)1u + lw <= (uint16_t)UI_COLS) ? 1 : 0;
+    left_col = (lw < (uint16_t)UI_COLS) ? (int16_t)(((uint16_t)UI_COLS - lw) / 2u) : 0;
     want_fill_row(13u, hint_fg, COL_BG);
     want_utf8_at(13u, left_col, line, hint_fg, COL_BG);
 
