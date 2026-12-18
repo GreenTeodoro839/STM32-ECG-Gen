@@ -502,13 +502,13 @@
   const PARAM_KEYS = ["hr", "amp", "bias", "hum", "ci"];
 
   const PRESETS = [
-    { id: "normal75", label: "正常 75",       rhythm: "normal",   hr: 75,  amp: 3.00, bias: 1.65, hum: 0.00 },
-    { id: "tachy130", label: "过速 130",      rhythm: "normal",   hr: 130, amp: 3.00, bias: 1.65, hum: 0.00 },
-    { id: "brady45",  label: "过缓 45",       rhythm: "normal",   hr: 45,  amp: 3.00, bias: 1.65, hum: 0.00 },
-    { id: "bigeminy", label: "室早二联律",    rhythm: "bigeminy", hr: 75,  ci: 400, amp: 3.00, bias: 1.65, hum: 0.00 },
-    { id: "vt",       label: "室速 VT",       rhythm: "vt",       hr: 150, amp: 2.60, bias: 1.65, hum: 0.00 },
-    { id: "afib",     label: "房颤 AFib",     rhythm: "afib",     hr: 90,  amp: 3.00, bias: 1.65, hum: 0.00 },
-    { id: "hum50",    label: "50Hz 滤波测试", rhythm: "normal",   hr: 75,  amp: 1.50, bias: 1.65, hum: 0.60 },
+    { id: "normal75", label: "正常 75",       rhythm: "normal",   hr: 75,  bias: 1.65, hum: 0.00 },
+    { id: "tachy130", label: "过速 130",      rhythm: "normal",   hr: 130, bias: 1.65, hum: 0.00 },
+    { id: "brady45",  label: "过缓 45",       rhythm: "normal",   hr: 45,  bias: 1.65, hum: 0.00 },
+    { id: "bigeminy", label: "室早二联律",    rhythm: "bigeminy", hr: 75,  ci: 400, bias: 1.65, hum: 0.00 },
+    { id: "vt",       label: "室速 VT",       rhythm: "vt",       hr: 150, bias: 1.65, hum: 0.00 },
+    { id: "afib",     label: "房颤 AFib",     rhythm: "afib",     hr: 90,  bias: 1.65, hum: 0.00 },
+    { id: "hum50",    label: "50Hz 滤波测试", rhythm: "normal",   hr: 75,  bias: 1.65, hum: 0.60 },
   ];
 
   function defaultSeq() {
@@ -733,7 +733,7 @@
       if (match) {
         match = state.rhythm === p.rhythm &&
           Math.abs(Number(state.hr) - p.hr) < 1e-6 &&
-          Math.abs(Number(state.amp) - p.amp) < 1e-6 &&
+          (p.amp === undefined || Math.abs(Number(state.amp) - p.amp) < 1e-6) &&
           Math.abs(Number(state.bias) - p.bias) < 1e-6 &&
           Math.abs(Number(state.hum) - p.hum) < 1e-6 &&
           (p.ci === undefined || Math.abs(Number(state.ci) - p.ci) < 1e-6);
@@ -1348,20 +1348,25 @@
       preset = idOrPreset;
     }
     if (!preset || !hasOwn(RHYTHM_NAMES, preset.rhythm)) return false;
-    for (const key of PARAM_KEYS) clearParamTimer(key);
+    clearParamTimer("hr");
+    clearParamTimer("bias");
+    clearParamTimer("hum");
+    if (preset.amp !== undefined) clearParamTimer("amp");
+    if (preset.ci !== undefined) clearParamTimer("ci");
     state.rhythm = preset.rhythm;
     state.hr = snapParam("hr", preset.hr);
-    state.amp = snapParam("amp", preset.amp);
+    if (preset.amp !== undefined) state.amp = snapParam("amp", preset.amp);
     state.bias = snapParam("bias", preset.bias);
     state.hum = snapParam("hum", preset.hum);
     if (preset.ci !== undefined) state.ci = snapParam("ci", preset.ci);
     updateStats();
-    const cmds = [
-      "SET AMP " + formatParam("amp", state.amp),
+    const cmds = [];
+    if (preset.amp !== undefined) cmds.push("SET AMP " + formatParam("amp", state.amp));
+    cmds.push(
       "SET BIAS " + formatParam("bias", state.bias),
       "SET HUM " + formatParam("hum", state.hum),
       "SET HR " + formatParam("hr", state.hr),
-    ];
+    );
     if (preset.ci !== undefined) cmds.push("SET CI " + formatParam("ci", state.ci));
     cmds.push("SET RHYTHM " + state.rhythm);
     if (isConnected()) {
