@@ -542,35 +542,52 @@ def check_ramps_run(host):
 
 
 # ===========================================================================
-# 7. Hum generator (RUN 0, HUM 1.0 Vpp)
+# 7. Hum generator while running, and RUN 0 silences hum as well as ECG
 # ===========================================================================
 def check_hum(host):
     failures = []
-    host.configure(rhythm="normal", hr=75.0, amp=3.0, hum=1.0, bias=1.65)
-    host.lib.shim_set_running(0)
-    codes = host.render(12000)[4000:]          # discard 2 s fade-in
-    v = dsp.code_to_volts(codes)
-    pp = float(v.max() - v.min())
-    x = codes.astype(np.float64)
-    x = x - x.mean()
-    n = len(x)
-    window = np.hanning(n)
-    spec = np.abs(np.fft.rfft(x * window))
-    k = int(np.argmax(spec[1:]) + 1)
-    # parabolic interpolation on the log magnitude for a sub-bin estimate
-    a, b, c = np.log(spec[k - 1]), np.log(spec[k]), np.log(spec[k + 1])
-    delta = 0.5 * (a - c) / (a - 2.0 * b + c)
-    freq = (k + delta) * FS / n
+    # ---- hum measured on the running output ------------------------------
+    # RUN 1, HUM 1.0 Vpp, ECG at its minimum 0.1 Vpp, normal rhythm.
+    # 20 s (40000 samples = 1000 exact 50 Hz cycles) after a 4 s warm-up so
+    # the hum/amplitude one-pole slew has settled.
+    n_warm = 8000
+    n_meas = 40000
+    host.configure(rhythm="normal", hr=75.0, amp=0.1, hum=1.0, bias=1.65)
+    run_codes = host.render(n_warm + n_meas)
+    if clipped(run_codes):
+        failures.append(f"RUN 1 hum render clipped {clipped(run_codes)} samples")
+    tone = dsp.measure_tone(run_codes[n_warm:], f_exact=50.0, fs=FS, search_hz=0.1)
+    freq = tone["freq_peak_hz"]
+    amp = tone["vpp_at_exact_hz"]
+    amp_peakbin = tone["vpp_peakbin"]
     if abs(freq - 50.0) > 0.05:
-        failures.append(f"hum frequency {freq:.4f} Hz")
-    if abs(pp - 1.0) > 0.02:
-        failures.append(f"hum p-p {pp:.4f} V vs 1.0 Vpp +-2%")
-    if clipped(codes):
-        failures.append(f"hum render clipped {clipped(codes)}")
+        failures.append(f"hum peak frequency {freq:.6f} Hz outside 50.00+-0.05")
+    if abs(amp - 1.0) > 0.02:
+        failures.append(f"hum 50 Hz amplitude {amp:.4f} Vpp outside 1.0+-2%")
+    # ---- RUN 0 with HUM still set: entire output fades to bias and stays --
+    paused_notes = []
+    for bias in [1.65, 0.84]:
+        host.configure(rhythm="normal", hr=75.0, amp=0.1, hum=1.0, bias=bias)
+        host.render(4000)                    # running: hum and ECG are live
+        host.lib.shim_set_running(0)
+        off = host.render(12000)             # pause: hum fades out with the ECG
+        expected = bias * CODES_PER_V
+        tail = off[-4000:]
+        tail8 = off[-8000:]
+        stationary = int(tail.max() - tail.min()) == 0
+        within = (float(np.max(np.abs(tail.astype(np.float64) - expected))) <= 1.0 and
+                  float(np.max(np.abs(tail8.astype(np.float64) - expected))) <= 1.0)
+        if not (stationary and within):
+            failures.append(f"RUN 0 HUM 1.0 bias {bias}: tail [{tail.min()},{tail.max()}] "
+                            f"expected {expected:.2f} stationary={stationary}")
+        paused_notes.append(f"bias {bias:g} -> code {int(tail[-1])} (bias code {expected:.2f}, "
+                            f"stationary {stationary})")
     ok = not failures
-    msg = (f"RUN 0 + HUM 1.000 Vpp + bias 1.65 V: tone {freq:.4f} Hz (limit 50.00+-0.05), "
-           f"measured p-p {pp:.4f} V ({100.0 * (pp - 1.0):+.3f}% vs setting, limit +-2%), "
-           f"codes [{codes.min()},{codes.max()}]")
+    msg = (f"RUN 1/HUM 1.000 Vpp/amp 0.1 Vpp normal HR75, 20 s window: peak {freq:.6f} Hz "
+           f"(limit 50.00+-0.05), 50 Hz component {amp:.5f} Vpp = {100.0 * (amp - 1.0):+.3f}% vs setting "
+           f"(limit +-2%; peak-bin {amp_peakbin:.5f} Vpp, fine bin {tone['df_hz']:.4f} Hz, codes "
+           f"[{run_codes.min()},{run_codes.max()}]); RUN 0 with HUM 1.0 Vpp silent at bias: "
+           + "; ".join(paused_notes))
     if failures:
         msg += "; failures: " + " | ".join(failures[:6])
     return ok, msg
@@ -693,9 +710,25 @@ def check_protocol(host):
         eq(cmd("GET"), status_reply(ci=str(val)), f"GET ci {val}")
         ok(abs(host.lib.shim_get_ci() - val) < 1e-5, f"ci getter {val}")
     eq(cmd("SET CI 700"), status_reply(ci="700"), "SET CI 700")
-    for bad in ["149", "1501", "0", "-5", "abc", "400.0", "700.5", "", "+400", "99999999999999999999"]:
+    # Numeric values are parsed like AMP/HR (float) and clamped, never
+    # "ERR out of range"; GET still prints an integer ms value.
+    numeric_cases = [
+        ("149", 150, 150.0), ("1501", 1500, 1500.0), ("0", 150, 150.0),
+        ("-5", 150, 150.0), ("999999", 1500, 1500.0), ("149.9", 150, 150.0),
+        ("1500.9", 1500, 1500.0), ("+400", 400, 400.0), ("1e3", 1000, 1000.0),
+        ("533.33", 533, 533.33), ("400.5", 401, 400.5), ("150.0", 150, 150.0),
+    ]
+    for text, want_ci, want_float in numeric_cases:
+        r = cmd("SET CI " + text)
+        ok(r.startswith("OK "), f"SET CI {text} should be accepted/clamped, got {r!r}")
+        eq(r, status_reply(ci=str(want_ci)), f"SET CI {text} reply (integer ms)")
+        eq(cmd("GET"), status_reply(ci=str(want_ci)), f"GET after SET CI {text}")
+        ok(abs(host.lib.shim_get_ci() - want_float) < 1e-3,
+           f"ci getter after SET CI {text}: {host.lib.shim_get_ci()} want {want_float}")
+    eq(cmd("SET CI 700"), status_reply(ci="700"), "SET CI 700 restore")
+    for bad in ["abc", "400.0x", "1.2.3", "nan", "inf", "-inf", "1,5", "1e20", "99999999999999999999"]:
         r = cmd("SET CI " + bad)
-        ok(r.startswith("ERR"), f"SET CI {bad!r} should ERR, got {r!r}")
+        eq(r, "ERR bad number", f"SET CI {bad!r} non-numeric")
         eq(cmd("GET"), status_reply(ci="700"), f"GET unchanged after SET CI {bad!r}")
         ok(abs(host.lib.shim_get_ci() - 700.0) < 1e-5, f"CI state unchanged after {bad!r}")
     ok(cmd("SET CI").startswith("ERR"), "SET CI without value ERR")
@@ -882,6 +915,89 @@ def check_bias_ramp(host):
     return not failures, msg
 
 
+# ===========================================================================
+# 12. Custom sequence range-changing edits ring out like rhythm switches
+# ===========================================================================
+def check_custom_range_edit(host):
+    failures = []
+    seq_n = [("N", 800), ("N", 1000), ("N", 850), ("N", 1200)]   # N only
+    seq_npvc = [("N", 800), ("N", 800), ("V", 400), ("N", 1250)]  # N + PVC
+    natural = {}
+    for name, seq in [("n_only", seq_n), ("n_pvc", seq_npvc)]:
+        host.prepare_seq(seq, amp=3.0, hum=0.0, bias=1.65)
+        pure = host.render(20000)
+        natural[name] = int(np.abs(np.diff(pure.astype(np.int16))).max())
+        if clipped(pure):
+            failures.append(f"{name} sequence alone clips {clipped(pure)} samples at 3.0 Vpp")
+    limit = max(natural.values())
+    rng = random.Random(20261219)
+    trials = 0
+    total_clip = 0
+    worst = {}
+    for forward in (True, False):
+        a, b = (seq_n, seq_npvc) if forward else (seq_npvc, seq_n)
+        key = "N-only->N+PVC" if forward else "N+PVC->N-only"
+        worst[key] = (0, None)
+        for _ in range(200):
+            t = rng.randrange(1, 20000)
+            host.prepare_seq(a, amp=3.0, hum=0.0, bias=1.65)
+            first = host.render(t)
+            host.set_seq(b)
+            second = host.render(20000 - t)
+            step = abs(int(second[0]) - int(first[-1]))
+            trials += 1
+            if step > worst[key][0]:
+                worst[key] = (step, t)
+            if step > limit:
+                failures.append(f"{key} t={t}: edit-step {step} > largest no-edit step {limit}")
+            c = clipped(first) + clipped(second)
+            total_clip += c
+            if c:
+                failures.append(f"{key} t={t}: {c} clipped samples")
+    # Deterministic restart check: edit at sample 1000 while a voice sounds.
+    # The old voice(s) ring out; the first new beat is slot 0 of the edited
+    # sequence and the following intervals are the edited ones.
+    T = 1000
+    host.prepare_seq(seq_n, amp=3.0, hum=0.0, bias=1.65)
+    pre = host.render(T)
+    host.set_seq(seq_npvc)
+    post = host.render(8000)
+    out = np.concatenate([pre, post])
+    starts, types, rhos = dsp.detect_beats(out, ["tpl_normal", "tpl_pvc"])
+    after = [(int(s), ty) for s, ty in zip(starts, types) if s > T]
+    # Old N-only voice started at 100 lasts through 1700; new pattern at 1701.
+    want_after = [(1701, "normal"), (3301, "normal"), (4901, "pvc"), (5701, "normal")]
+    if after[:4] != want_after:
+        failures.append(f"restart N-only->N+PVC: beats after edit {after[:4]} != {want_after}")
+    # Reverse direction: old N+PVC voice started at 0 lasts through 1600;
+    # new N-only pattern restarts at 1601 with intervals 800,1000,850 ms.
+    host.prepare_seq(seq_npvc, amp=3.0, hum=0.0, bias=1.65)
+    pre = host.render(T)
+    host.set_seq(seq_n)
+    post = host.render(8000)
+    out2 = np.concatenate([pre, post])
+    starts2, types2, _ = dsp.detect_beats(out2, ["tpl_normal", "tpl_pvc"])
+    all2 = [(int(s), ty) for s, ty in zip(starts2, types2)]
+    want_all = [(0, "normal"), (1601, "normal"), (3201, "normal"), (5201, "normal"), (6901, "normal")]
+    if all2[:5] != want_all:
+        failures.append(f"restart N+PVC->N-only: beats {all2[:5]} != {want_all}")
+    det_clip = clipped(np.concatenate([pre, post]))
+    if det_clip:
+        failures.append(f"deterministic edit clipped {det_clip} samples")
+    ok = not failures and total_clip == 0
+    msg = (f"{trials} edits at random instants (3.0 Vpp, 10 s renders, slot intervals >=400 ms; "
+           f"N-only [800,1000,850,1200], N+PVC [800,800,400,1250]): no-edit max step "
+           f"N-only {natural['n_only']} / N+PVC {natural['n_pvc']} codes; worst edit-instant step "
+           f"N-only->N+PVC {worst['N-only->N+PVC'][0]} codes at t={worst['N-only->N+PVC'][1]}, "
+           f"N+PVC->N-only {worst['N+PVC->N-only'][0]} codes at t={worst['N+PVC->N-only'][1]} "
+           f"(limit {limit}); clipped samples {total_clip}; edit at t={T}: N-only->N+PVC restarts "
+           f"slot 0 N at 1701 then N@3301, PVC@4901, N@5701 (800/800/400 ms); "
+           f"N+PVC->N-only restarts at 1601 then 3201, 5201, 6901 (800/1000/850 ms)")
+    if failures:
+        msg += "; failures: " + " | ".join(failures[:8])
+    return ok, msg
+
+
 CHECKS = [
     ("1 HR accuracy", check_hr_accuracy),
     ("2 PVC timing", check_pvc_timing),
@@ -894,6 +1010,7 @@ CHECKS = [
     ("9 bias paused level", check_bias_paused),
     ("10 bias swing centre", check_bias_centre),
     ("11 bias ramp", check_bias_ramp),
+    ("12 custom range-edit ring-out", check_custom_range_edit),
 ]
 
 

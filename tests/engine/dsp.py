@@ -158,3 +158,54 @@ def code_to_volts(codes) -> np.ndarray:
 def count_clipped(codes: np.ndarray) -> tuple[int, int]:
     c = np.asarray(codes)
     return int(np.sum(c == 0)), int(np.sum(c == 4095))
+
+
+def measure_tone(codes: np.ndarray, f_exact: float = 50.0, fs: float = FS_OUT,
+                 search_hz: float = 0.1, nfft: int = 1 << 20):
+    """Spectral measurement of a sinusoidal tone in DAC codes.
+
+    1. Window with a Hann window, zero-pad to `nfft` (about 0.0019 Hz bins)
+       and find the magnitude peak within f_exact +- search_hz; refine it by
+       parabolic interpolation of the log magnitudes for the reported peak
+       frequency.
+    2. Measure the f_exact component with a coherent windowed DFT projection
+       |sum(w*x*exp(-j2*pi*f_exact*n/fs))|.  For a real sine of peak amplitude
+       A this magnitude is A/2 * sum(w), so Vpp = 4*|X|/sum(w) in volts.
+    The window is normalised by its coherent gain sum(w), and the mean (DC
+    bias) is removed first.
+    """
+    c = np.asarray(codes, dtype=np.float64)
+    n = len(c)
+    if n < 16:
+        raise ValueError("signal too short")
+    v = code_to_volts(c)
+    v = v - np.mean(v)
+    w = np.hanning(n)
+    sw = float(np.sum(w))
+    xw = v * w
+    # Coherent component at the nominal bin-exact frequency.
+    idx = np.arange(n, dtype=np.float64)
+    proj = np.exp((-2j * np.pi * f_exact / fs) * idx)
+    x_exact = complex(np.sum(xw * proj))
+    vpp_exact = 4.0 * abs(x_exact) / sw
+    # Fine zero-padded spectrum for peak frequency / peak-bin amplitude.
+    spec = np.abs(np.fft.rfft(xw, nfft))
+    freqs = np.fft.rfftfreq(nfft, 1.0 / fs)
+    sel = np.where((freqs >= f_exact - search_hz) & (freqs <= f_exact + search_hz))[0]
+    k = int(sel[np.argmax(spec[sel])])
+    df = float(freqs[1] - freqs[0])
+    if 0 < k < len(spec) - 1:
+        a, b, cc = np.log(spec[k - 1]), np.log(spec[k]), np.log(spec[k + 1])
+        denom = a - 2.0 * b + cc
+        delta = 0.5 * (a - cc) / denom if denom != 0.0 else 0.0
+    else:
+        delta = 0.0
+    f_peak = float(freqs[k] + delta * df)
+    vpp_peakbin = 4.0 * float(spec[k]) / sw
+    return {
+        "freq_peak_hz": f_peak,
+        "df_hz": df,
+        "vpp_at_exact_hz": float(vpp_exact),
+        "vpp_peakbin": vpp_peakbin,
+        "phase_rad": float(np.angle(x_exact)),
+    }
