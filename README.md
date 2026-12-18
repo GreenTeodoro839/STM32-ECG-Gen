@@ -46,7 +46,7 @@
 
 | 主页面：正常窦性，默认参数 | 主页面：自定义序列 + 50 Hz 工频，CLIP 亮起 | 主页面：输出关闭（OUT OFF） |
 |---|---|---|
-| ![主页面，NORMAL，75 bpm，3.00 Vpp](docs/ui/main_normal.png) | ![主页面，CUSTOM，HUM 0.50 Vpp，左上角 CLIP](docs/ui/main_custom_clip.png) | ![主页面，OUT OFF，波形是一条偏置电平直线](docs/ui/main_off.png) |
+| ![主页面，NORMAL，75 bpm，3.00 Vpp](docs/ui/main_normal.png) | ![主页面，CUSTOM，HUM 0.50 Vpp，右上角 CLIP](docs/ui/main_custom_clip.png) | ![主页面，OUT OFF，波形是一条偏置电平直线](docs/ui/main_off.png) |
 
 ### 主页面
 
@@ -105,7 +105,7 @@
 
 | 编辑页：选中槽位 1，高亮模板字段 | 编辑页：高亮间隔字段（毫秒） | 编辑页：16 槽位，窗口滚到槽位 4–16 |
 |---|---|---|
-| ![CUSTOM SEQUENCE 4/16，槽位1的模板N黄色高亮](docs/ui/editor_tpl.png) | ![CUSTOM SEQUENCE 4/16，槽位1的800ms字段黄色高亮](docs/ui/editor_ms.png) | ![CUSTOM SEQUENCE 16/16，显示槽位4到16，槽位16被选中](docs/ui/editor_slot16.png) |
+| ![CUSTOM SEQUENCE 4/16，槽位1的模板N黄色高亮](docs/ui/editor_tpl.png) | ![CUSTOM SEQUENCE 4/16，槽位1的间隔字段“ 800”黄色高亮](docs/ui/editor_ms.png) | ![CUSTOM SEQUENCE 16/16，显示槽位4到16，槽位16被选中](docs/ui/editor_slot16.png) |
 
 - 顶栏是 `CUSTOM SEQUENCE  n/16`（`n` 是当前槽位数，1–16）。
 - 每行一个槽位，格式如 `  1  N   800ms`、`  4  N  1250ms`：槽位号、模板字母、到下一拍的间隔（毫秒）。当前槽位整行蓝底白字；当前高亮的字段是黄底黑字——模板字段只有那一个字母，间隔字段是 `%4d` 的 4 个字符（如 ` 800` 连同它前面的空格一起高亮）。底部提示行每 3 s 在 `2/8 SEL 4/6 EDIT 5 FLD 10 BACK` 和 `3 INS 9 DEL 4/6 EDIT 5 FLD` 之间轮换。
@@ -493,7 +493,7 @@ CubeMX 一致性检查（只读，不启动 CubeMX）：
 python tools/check_cubemx.py
 ```
 
-它会逐项核对 `.ioc`、生成的 `Core/` 文件和 Keil 工程（时钟、DAC/DMA/TIM6、USB CDC、SPI5/GPIO/EXTI 板载 UI 基线、MDK 引用、自建 App 分组等），通过时输出 `All checks passed.`。
+它会逐项核对 `.ioc`、生成的 `Core/` 文件和 Keil 工程（时钟、DAC/DMA/TIM6、USB CDC、SPI5/GPIO/EXTI 板载 UI 基线、MDK 引用），并核对全部自建的 Keil 分组与包含路径：`Application/User/App` 的四个源文件（`ecg_engine.c`、`ecg_proto.c`、`ecg_templates.c`、`ui.c`）、`Application/User/Board` 的完整源文件集合（`board.c` 与 `App/Drv/` 下的移植驱动，缺一个或多一个都报 ERROR），以及 `../App/Inc`、`../App/Drv/LCD`、`../App/Drv/CH455`、`../App/Drv/IIC`；通过时输出 `All checks passed.`。
 
 ### 真机验证状态（2026-12-18）
 
@@ -535,7 +535,7 @@ python tools\check_cubemx.py                    # 只读一致性检查，应为
 ```
 
 - `tools/cubemx/apply.ps1` 把路径无关的脚本模板 `tools/cubemx/add-ui-peripherals.txt` 里的 `@PROJECT_DIR@` 替换成工程绝对路径，写到 `%TEMP%\ecg-gen-cubemx\`（不进仓库），用 CubeMX 自带的 JRE 以 `-q <脚本>` 运行并等待结束。脚本是固定的赋值命令 + `project generate`，重复运行幂等。CubeMX 的 `-q` 即使某条命令被拒绝退出码也是 0，所以 runner 逐条统计 `OK`/`KO`、检查是否走到 `Bye bye`，任何 `KO`、`stderr` 非空、退出码非 0 都会报错并以非 0 退出。`-ProjectDir <目录>` 可指向演练副本，`-CubeMxHome <目录>` 可换 CubeMX 安装路径。
-- 重新生成会保留 Keil 里自建的分组和包含路径（`Application/User/App`、`Application/User/Board` 以及 `../App/Inc`、`../App/Drv/LCD`、`../App/Drv/CH455`、`../App/Drv/IIC`）。CubeMX 重写 `MDK-ARM/ECG-Gen.uvprojx` 是正常行为，不要手改回旧格式；`tools/check_cubemx.py` 会在 App 分组、其三个固件源文件或 `../App/Inc` 丢失时报 ERROR（`ui.c`/Board 分组以 Keil 编译为准）。
+- 重新生成会保留 Keil 里自建的分组和包含路径（`Application/User/App`、`Application/User/Board` 以及 `../App/Inc`、`../App/Drv/LCD`、`../App/Drv/CH455`、`../App/Drv/IIC`）。CubeMX 重写 `MDK-ARM/ECG-Gen.uvprojx` 是正常行为，不要手改回旧格式；`tools/check_cubemx.py` 会核对全部自建项并报 ERROR：`Application/User/App` 的四个源文件（`ecg_engine.c`、`ecg_proto.c`、`ecg_templates.c`、`ui.c`）、`Application/User/Board` 的完整源文件集合（`board.c` 与 `App/Drv/` 下的移植驱动，缺少或多余都报错），以及 `../App/Inc`、`../App/Drv/LCD`、`../App/Drv/CH455`、`../App/Drv/IIC` 包含路径。
 - 当前基线要点：HSE 25 MHz → PLLM 25 / PLLN 336 / PLLP 2 / **PLLQ 7** → SYSCLK 168 MHz、USB 48 MHz；AHB /1、APB1 /4（42 MHz，TIM6 时钟 84 MHz）、APB2 /2（84 MHz）；DAC1 OUT1 = PA4，Trigger = TIM6 TRGO，Output Buffer 开；DMA1 Stream5 / Channel 7，**Circular**，Half Word；TIM6 PSC 41、ARR 999 → 84 MHz / 42 / 1000 = **2 kHz**；USB OTG FS Device Only（PA11/PA12，VBUS sensing 关）+ USB_DEVICE = CDC；SPI5 只发主机（PF9 MOSI、PH6 SCK、分频 4 = 21.0 Mbit/s、无 DMA）+ PH7 LCD_DC / PH13 LCD_RST / PC13 CH455_INT（EXTI13 下降沿）/ PC14 CH455_SCL / PC15 CH455_SDA / PG6 KEY1 / PG7 KEY2 + 使能 EXTI15_10（抢占优先级 1、子优先级 0）；NVIC 打开 DMA1_Stream5、OTG_FS、EXTI15_10。
 - GUI 逐步配置（每个下拉框的精确值、外设参数表、Keil 兜底步骤）见 [`docs/cubemx-setup.md`](docs/cubemx-setup.md)：其中的界面步骤只作为人工复现或按手册重建时的参考，日常流程是上面的命令行三步。
 
@@ -589,7 +589,7 @@ python tools/build_templates.py --plot # 重新生成 C 模板 + docs/templates.
 表示 DAC OUT1 没有真正启用，或 DMA 请求不是在 DAC 的 DMA Settings 页 Add 出来的。本仓库提交的基线和命令行流程不会遇到；如果是按 `docs/cubemx-setup.md` 在界面里手工重建，按该文档 §3.2 重新勾选 OUT1、重新 Add DMA 请求并选 Circular，不要手改 `.ioc`。已提交的工程可直接跑 `pwsh -NoProfile -File tools\cubemx\apply.ps1` 重新应用基线，再用 `python tools/check_cubemx.py` 定位。
 
 **CubeMX 重新生成后 Keil 编译找不到 `ecg_engine.c` / `ui.c` / `board.c` / `usbd_core.c`**  
-正常重新生成会保留自建分组和包含路径。若确实缺：先跑 `python tools/check_cubemx.py`，报 `Application/User/App`、`ecg_engine.c`/`ecg_proto.c`/`ecg_templates.c` 或 `../App/Inc` 的 ERROR 时，按 `docs/cubemx-setup.md` §7 的兜底步骤在 Keil 里补回两个分组（`Application/User/App`、`Application/User/Board`）和四个包含路径；注意检查脚本不核对 `ui.c`、Board 分组和 `../App/Drv/*`，这几项缺了以 Keil 编译报错为准。USB 库缺失（只有 LICENSE）则检查 CubeMX 的 `Copy all used libraries into the project folder` 并重新 Generate。
+正常重新生成会保留自建分组和包含路径。若确实缺：先跑 `python tools/check_cubemx.py`——它会核对 `Application/User/App` 的全部四个源文件（`ecg_engine.c`、`ecg_proto.c`、`ecg_templates.c`、`ui.c`）、`Application/User/Board` 的完整源文件集合（`board.c` 与 `App/Drv/` 下的移植驱动，缺一个或多一个都报 ERROR），以及 `../App/Inc`、`../App/Drv/LCD`、`../App/Drv/CH455`、`../App/Drv/IIC` 包含路径；按报出的 ERROR 和 `docs/cubemx-setup.md` §7 的兜底步骤在 Keil 里补回两个分组（`Application/User/App`、`Application/User/Board`）和四个包含路径。USB 库缺失（只有 LICENSE）则检查 CubeMX 的 `Copy all used libraries into the project folder` 并重新 Generate。
 
 **USB 能供电但不识别，或设备管理器没有 COM 口**  
 确认用的是带数据线的 USB 线；确认 PLLQ=7（48 MHz）、USB_OTG_FS 为 Device_Only、VBUS sensing 关闭、PA11/PA12 无冲突。PC 上安装 ST 的 STM32 Virtual COM Port 驱动后，设备管理器应出现“USB 串行设备”（VID 0483 / PID 5740）。烧录后不要只看到 `Programming Done. Verify OK.` 就去开串口——目标还停在 Flash 算法里，用 `python tools/board/flash_reset.py` 或手动复位；复位后固件会把 D+ 拉低 300 ms 重新枚举，无需拔线。以前复位后必须拔插数据线 COM 口才恢复，现在固件启动时的 D+ 脉冲会自动重新枚举，不需要再拔线。

@@ -199,7 +199,7 @@ C/C++ 的 Include Paths 在 CubeMX 生成项之外还有 `../App/Inc`、`../App/
 - 临时副本：连续用 `tools/cubemx/apply.ps1` 生成三次，三次之后 `Application/User/App` 分组（当时包含 `ecg_engine.c`、`ecg_proto.c`、`ecg_templates.c` 三个源文件）和 C/C++ 的 `../App/Inc` 都还在；第三次生成后全部生成文件与第二次逐字节相同。
 - 真实工程：第一次重新生成后立即检查，`<GroupName>Application/User/App</GroupName>`、三个源文件和 `<IncludePath>...;../App/Inc</IncludePath>` 都在；第二次重新生成后再次检查，仍然都在。`ui.c`、`Application/User/Board` 分组、`board.c` 与 `../App/Drv/*` 包含路径是之后加入 Keil 工程的自建项，与上面两项属于同一类保留对象。
 
-所以**不需要额外的 Keil 补丁脚本**，正常重新生成不会丢 App / Board 源码。注意 CubeMX 会整体重写 `ECG-Gen.uvprojx` / `ECG-Gen.uvoptx`（例如 `<Tag></Tag>` 变成 `<Tag />`、XML 声明变化），这是 CubeMX 自己的输出，不要手改；生成后运行 `python tools/check_cubemx.py`，如果 `Application/User/App` 分组、`ecg_engine.c` / `ecg_proto.c` / `ecg_templates.c` 三个源文件或 `../App/Inc` 缺失会直接报 **ERROR**（不再是警告）。检查脚本目前**不**核对 `ui.c`、`Application/User/Board` 分组、`board.c` 和另外三个 `../App/Drv/*` 包含路径；这几项是否齐全以 Keil 编译结果为准（缺了会编译或链接失败）。
+所以**不需要额外的 Keil 补丁脚本**，正常重新生成不会丢 App / Board 源码。注意 CubeMX 会整体重写 `ECG-Gen.uvprojx` / `ECG-Gen.uvoptx`（例如 `<Tag></Tag>` 变成 `<Tag />`、XML 声明变化），这是 CubeMX 自己的输出，不要手改；生成后运行 `python tools/check_cubemx.py`，它会核对全部自建分组和包含路径并直接报 **ERROR**（不再是警告）：`Application/User/App` 分组的四个源文件（`ecg_engine.c`、`ecg_proto.c`、`ecg_templates.c`、`ui.c`）、`Application/User/Board` 分组的完整且精确的源文件集合（`board.c` 与 `App/Drv/` 下的移植驱动，缺少或多出都报错），以及 `../App/Inc`、`../App/Drv/LCD`、`../App/Drv/CH455`、`../App/Drv/IIC` 包含路径。
 
 只有在将来换了 CubeMX 版本、检查脚本真的报这组 ERROR，或 Keil 报缺 `ui.c` / `board.c` / `App/Drv` 下的源文件时，才需要人工在 Keil 里补回（兜底步骤，当前流程用不到）：
 
@@ -317,7 +317,7 @@ python tools/check_cubemx.py
 - NVIC DMA/OTG
 - 板载 UI 外设基线（§11）：SPI5 只发主机 / PF9+PH6 / 21 Mbit/s / 无 DMA，PH7、PH13、PC13、PC14、PC15、PG6、PG7 的引脚模式与标签，EXTI15_10 的 1/0 优先级与使能，NVIC 中断集合
 - USB 中间件文件存在，HAL 模块宏（含 `HAL_SPI_MODULE_ENABLED`）已打开
-- MDK 工程引用完整（含 `spi.c`、`stm32f4xx_hal_spi.c`），自建的 `Application/User/App` 分组（`ecg_engine.c`、`ecg_proto.c`、`ecg_templates.c`）与 `../App/Inc` 在重新生成后仍在（缺失为 ERROR；`ui.c`、`Application/User/Board` 和 `../App/Drv/*` 不在检查范围内，以 Keil 编译为准，见 §7）
+- MDK 工程引用完整（含 `spi.c`、`stm32f4xx_hal_spi.c`），自建的 `Application/User/App` 分组（`ecg_engine.c`、`ecg_proto.c`、`ecg_templates.c`、`ui.c`）、`Application/User/Board` 分组的完整源文件集合（`board.c` 与 `App/Drv/` 下的移植驱动，缺少或多余均为 ERROR，见 §7）以及 `../App/Inc`、`../App/Drv/LCD`、`../App/Drv/CH455`、`../App/Drv/IIC` 包含路径在重新生成后仍在
 - 生成的 `main.c/dac.c/tim.c/spi.c/gpio.c/main.h/stm32f4xx_it.c` 与 `.ioc` 一致
 
 全绿后再按 §12.3 编译、烧录并确认 CDC 口应答 `PING`。
@@ -433,7 +433,7 @@ pwsh -NoProfile -File tools\cubemx\apply.ps1
 python tools\check_cubemx.py
 ```
 
-检查脚本会核对 §1–§6 的基线项（时钟、DAC/DMA/TIM6、USB CDC、工程设置）和 §11 的全部外设项，包括 SPI5 引脚/设置/21 MBits/s/无 DMA、各 GPIO 的 `.ioc` 与生成 `gpio.c`/`spi.c`/`main.h` 一致性、EXTI13 下降沿+上拉、EXTI15_10 的 1/0 优先级与使能、`HAL_SPI_MODULE_ENABLED`、`MX_SPI5_Init();`、MDK 工程包含 `spi.c`/`stm32f4xx_hal_spi.c`，以及 §7 的 `Application/User/App` 分组（`ecg_engine.c`、`ecg_proto.c`、`ecg_templates.c`）和 `../App/Inc`（缺失是 ERROR；`ui.c`、`Application/User/Board`、`../App/Drv/*` 不在检查范围内，以 Keil 编译为准）。最后应输出 `All checks passed.`。在 `main`（`74917db`）上当前输出即为 `All checks passed.`。
+检查脚本会核对 §1–§6 的基线项（时钟、DAC/DMA/TIM6、USB CDC、工程设置）和 §11 的全部外设项，包括 SPI5 引脚/设置/21 MBits/s/无 DMA、各 GPIO 的 `.ioc` 与生成 `gpio.c`/`spi.c`/`main.h` 一致性、EXTI13 下降沿+上拉、EXTI15_10 的 1/0 优先级与使能、`HAL_SPI_MODULE_ENABLED`、`MX_SPI5_Init();`、MDK 工程包含 `spi.c`/`stm32f4xx_hal_spi.c`，以及 §7 的全部自建分组与包含路径：`Application/User/App`（`ecg_engine.c`、`ecg_proto.c`、`ecg_templates.c`、`ui.c`）、`Application/User/Board` 的精确源文件集合（`board.c` 与 `App/Drv/` 下的移植驱动，缺一个或多一个都报 ERROR）、`../App/Inc`、`../App/Drv/LCD`、`../App/Drv/CH455`、`../App/Drv/IIC`（缺失都报 ERROR）。最后应输出 `All checks passed.`。在 `main`（`74917db`）上当前输出即为 `All checks passed.`。
 
 然后编译（PowerShell；直接 `& UV4.exe ...` 不会等待结束）：
 
