@@ -40,6 +40,15 @@
  *     4x4 key map with a short caption per key, independent-key hint, long
  *     press hint and footer.  Any key press (1..18) returns to the main page
  *     with no other action.
+ *   ARB page (ECG_UI_PAGE_ARB, custom arbitrary-waveform playback)
+ *     Entered automatically when the engine starts ARB playback (USB
+ *     "ARB END").  The whole 240x240 screen is painted black with two dim
+ *     grey centered lines: "自定义波形播放中" (row 6) and "按任意键返回"
+ *     (row 8).  No header, waveform, footer, heartbeat dot or 7-segment
+ *     output; once painted there is no periodic SPI traffic.  Any key press
+ *     (1..18) stops ARB playback (EcgEngine_ArbStop) and returns to the main
+ *     page with no other action; an external ARB STOP likewise returns to
+ *     the main page automatically.
  *
  * EcgUi_Task() is strictly non-blocking: it never waits or delays.  Drawing
  * is done through the board draw API in small pieces bounded by a byte
@@ -59,11 +68,12 @@ extern "C" {
 
 typedef enum {
     ECG_UI_PAGE_MAIN = 0,
-    ECG_UI_PAGE_HELP = 1
+    ECG_UI_PAGE_HELP = 1,
+    ECG_UI_PAGE_ARB = 2
 } ecg_ui_page_t;
 
 typedef struct {
-    uint8_t page;    /* ecg_ui_page_t: 0 main, 1 help                       */
+    uint8_t page;    /* ecg_ui_page_t: 0 main, 1 help, 2 ARB                */
     uint8_t sel;     /* selected parameter row on main page, 0..4           */
     uint8_t editing; /* 1 while a numeric draft is being entered            */
 } ecg_ui_state_t;

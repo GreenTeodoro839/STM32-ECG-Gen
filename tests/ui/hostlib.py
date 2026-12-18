@@ -131,6 +131,19 @@ class Host:
         L.shim_pop_telemetry.restype = u8
         L.shim_pop_display_sample.argtypes = [p16]
         L.shim_pop_display_sample.restype = u8
+        L.shim_arb_begin.argtypes = [u32, f]
+        L.shim_arb_begin.restype = u8
+        L.shim_arb_append.argtypes = [p16, u32]
+        L.shim_arb_append.restype = u8
+        L.shim_arb_end.argtypes = []
+        L.shim_arb_end.restype = u8
+        L.shim_arb_stop.argtypes = []
+        L.shim_arb_active.restype = u8
+        L.shim_arb_len.restype = u32
+        L.shim_arb_fs.restype = f
+        L.shim_arb_written.restype = u32
+        L.shim_arb_loading.restype = u8
+        L.shim_arb_target_len.restype = u32
         L.shim_proto_init.argtypes = []
         L.shim_proto_rx.argtypes = [p8, u32]
         L.shim_proto_pump.argtypes = []
@@ -203,6 +216,53 @@ class Host:
                 break
             out.append(int(v.value))
         return out
+
+    # ---- ARB ------------------------------------------------------------
+    def arb_begin(self, count: int, fs: float) -> int:
+        return int(self.lib.shim_arb_begin(int(count), float(fs)))
+
+    def arb_append(self, samples) -> int:
+        arr = np.asarray(samples, dtype=np.uint16)
+        n = int(arr.size)
+        if n == 0:
+            dummy = (ctypes.c_uint16 * 1)()
+            return int(self.lib.shim_arb_append(dummy, 0))
+        p = arr.ctypes.data_as(ctypes.POINTER(ctypes.c_uint16))
+        return int(self.lib.shim_arb_append(p, n))
+
+    def arb_end(self) -> int:
+        return int(self.lib.shim_arb_end())
+
+    def arb_stop(self) -> None:
+        self.lib.shim_arb_stop()
+
+    def arb_active(self) -> int:
+        return int(self.lib.shim_arb_active())
+
+    def arb_len(self) -> int:
+        return int(self.lib.shim_arb_len())
+
+    def arb_fs(self) -> float:
+        return float(self.lib.shim_arb_fs())
+
+    def arb_written(self) -> int:
+        return int(self.lib.shim_arb_written())
+
+    def arb_loading(self) -> int:
+        return int(self.lib.shim_arb_loading())
+
+    def arb_target_len(self) -> int:
+        return int(self.lib.shim_arb_target_len())
+
+    def arb_load(self, samples, fs: float = 2000.0) -> None:
+        """Begin/append/end in one call; raises when the engine rejects."""
+        samples = [int(x) for x in samples]
+        if not self.arb_begin(len(samples), fs):
+            raise RuntimeError("arb_begin rejected")
+        if not self.arb_append(samples):
+            raise RuntimeError("arb_append rejected")
+        if not self.arb_end():
+            raise RuntimeError("arb_end rejected")
 
     # ---- protocol -------------------------------------------------------
     def proto_init(self) -> None:
@@ -277,8 +337,9 @@ class Host:
         page, sel, editing = ctypes.c_uint8(), ctypes.c_uint8(), ctypes.c_uint8()
         self.lib.pc_get_state(ctypes.byref(page), ctypes.byref(sel),
                               ctypes.byref(editing))
+        page_names = {0: "main", 1: "help", 2: "arb"}
         return {
-            "page": "help" if page.value else "main",
+            "page": page_names.get(page.value, f"unknown({page.value})"),
             "sel": sel.value,
             "editing": int(editing.value),
         }

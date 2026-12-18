@@ -65,6 +65,16 @@ extern "C" {
 #define ECG_CI_MAX_MS        1500.0f
 #define ECG_CI_DEFAULT_MS    400.0f
 
+/* Arbitrary waveform (ARB) playback: pure SRAM buffer (never written to
+ * flash, cleared on power loss), looped at the requested sample rate through
+ * the 2 kSa/s output with linear interpolation.  While ARB is active the DAC
+ * stream is the pure waveform: AMP, BIAS, HUM, HR and rhythm are ignored,
+ * and only RUN is honoured (RUN 0 fades to mid-scale, RUN 1 returns to the
+ * exact waveform).  The 400 Sa/s telemetry and LCD display taps stay active. */
+#define ECG_ARB_MAX_SAMPLES  32000u  /* 64 KB SRAM buffer                 */
+#define ECG_ARB_MIN_FS_HZ    50.0f
+#define ECG_ARB_MAX_FS_HZ    2000.0f
+
 typedef enum {
     ECG_RHYTHM_NORMAL = 0,
     ECG_RHYTHM_BIGEMINY,
@@ -115,6 +125,37 @@ int EcgEngine_RhythmFromKey(const char *key);   /* returns -1 if unknown */
 /* Pop one telemetry sample (0..4095).  Returns 0 when the ring is empty.
  * The ring is only fed while streaming is enabled (EcgEngine_SetStreaming). */
 uint8_t EcgEngine_PopTelemetry(uint16_t *value);
+
+/* ---- arbitrary waveform (ARB) ------------------------------------------ */
+
+/* Start a new waveform upload of count samples at fs_hz Hz.  Returns 0 and
+ * leaves all state unchanged when count is 0 or > ECG_ARB_MAX_SAMPLES, or
+ * fs_hz is outside ECG_ARB_MIN_FS_HZ..ECG_ARB_MAX_FS_HZ (NaN included).
+ * On success any running ARB playback is stopped first, then the loading
+ * state is entered (active = 0, loading = 1, written = 0). */
+uint8_t EcgEngine_ArbBegin(uint32_t count, float fs_hz);
+
+/* Append n 12-bit samples (each clamped to 0..4095) while loading.  All or
+ * nothing: returns 0 without writing when not loading, when samples is NULL
+ * with n > 0, or when the batch would exceed the count given to
+ * EcgEngine_ArbBegin(). */
+uint8_t EcgEngine_ArbAppend(const uint16_t *samples, uint32_t n);
+
+/* Commit the upload and start looped playback.  Succeeds only while loading
+ * with exactly the requested number of samples written (>= 1).  On success
+ * playback starts from the first sample; returns 1 when committed. */
+uint8_t EcgEngine_ArbEnd(void);
+
+/* Leave arbitrary-waveform mode (active or loading) and return to the
+ * built-in ECG synthesis; safe to call at any time (idempotent). */
+void EcgEngine_ArbStop(void);
+
+uint8_t  EcgEngine_IsArbActive(void);
+uint32_t EcgEngine_GetArbLen(void);        /* committed waveform length     */
+float    EcgEngine_GetArbFs(void);         /* committed sample rate (Hz)    */
+uint32_t EcgEngine_GetArbWritten(void);    /* samples written while loading */
+uint8_t  EcgEngine_IsArbLoading(void);
+uint32_t EcgEngine_GetArbTargetLen(void);  /* requested length while loading*/
 
 /* Display tap: a second, independent ring of 12-bit DAC samples at the same
  * 400 Sa/s decimation (every 5th output sample; the decimation counter is
