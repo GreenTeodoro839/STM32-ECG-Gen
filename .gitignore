@@ -1,9 +1,11 @@
 # ---- Keil MDK: build output and per-user state ----
 MDK-ARM/ECG-Gen/
 MDK-ARM/*.uvguix.*
-MDK-ARM/build.log
 MDK-ARM/*.lst
 *.uvguix.*
+
+# ---- logs ----
+*.log
 
 # ---- Python ----
 __pycache__/
