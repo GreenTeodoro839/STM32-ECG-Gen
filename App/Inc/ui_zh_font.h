@@ -6,7 +6,7 @@
  * otherwise swallow a following ASCII hex digit.
  *
  * Glyph bitmaps: 16x16 monochrome, 32 bytes each, row-major, 2 bytes
- * per row, bit 0 = leftmost pixel.  104 glyphs (U+0080 and above).
+ * per row, bit 0 = leftmost pixel.  105 glyphs (U+0080 and above).
  * Source: tools/ui_strings.json.
  */
 #ifndef UI_ZH_FONT_H
@@ -23,6 +23,7 @@ extern "C" {
 #define UI_STR_OUT_ON "\xE8\xBE\x93\xE5\x87\xBA:\xE5\xBC\x80"
 #define UI_STR_OUT_OFF "\xE8\xBE\x93\xE5\x87\xBA:\xE5\x85\xB3"
 #define UI_STR_CLIP "\xE5\x89\x8A\xE9\xA1\xB6"
+#define UI_STR_PREVIEW_TAG "\xE7\xA4\xBA\xE6\x84\x8F"
 #define UI_STR_LABEL_RHYTHM "\xE5\xBF\x83\xE7\x94\xB5\xE8\x8A\x82\xE5\xBE\x8B"
 #define UI_STR_LABEL_HR "\xE5\xBF\x83\xE7\x8E\x87"
 #define UI_STR_LABEL_AMP "\xE6\xB3\xA2\xE5\xBD\xA2\xE5\xB9\x85\xE5\xBA\xA6"

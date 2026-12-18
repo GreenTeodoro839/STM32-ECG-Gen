@@ -33,7 +33,7 @@
 #define TEL_DECIM          ((uint16_t)(ECG_OUT_FS_HZ / ECG_TELEMETRY_FS_HZ))
 #define DAC_BUF_SAMPLES    256u
 #define DAC_HALF_SAMPLES   (DAC_BUF_SAMPLES / 2u)
-#define VOICE_COUNT        8u       /* 4 overlap at HR 200 + switch tails */
+#define VOICE_COUNT        12u      /* >=4 overlap at HR 300 + AFib and switch tails */
 #define TEL_RING_SIZE      512u
 #define TEL_RING_MASK      (TEL_RING_SIZE - 1u)
 #define DISP_RING_SIZE     128u     /* LCD display tap: 320 ms at 400 Sa/s */
@@ -374,7 +374,8 @@ static void voice_start(uint8_t tpl)
  *   AFIB  - recorded irregular sequence scaled to the HR knob
  *   VT    - nominal 60000/HR, no jitter
  *   other - 60000/HR with +/-1.5 % sinus variation
- * The 250 ms floor is the existing lower bound on a base interval. */
+ * The 150 ms floor keeps every drawn base interval positive while leaving
+ * 300 bpm (200 ms) untouched; only extreme AFib short intervals hit it. */
 static float draw_base_rr_ms(uint8_t rhythm)
 {
     float rr_ms;
@@ -390,7 +391,7 @@ static float draw_base_rr_ms(uint8_t rhythm)
             rr_ms *= 1.0f + 0.015f * rand_pm1();   /* slight sinus variation */
         }
     }
-    if (rr_ms < 250.0f) rr_ms = 250.0f;
+    if (rr_ms < 150.0f) rr_ms = 150.0f;
     return rr_ms;
 }
 

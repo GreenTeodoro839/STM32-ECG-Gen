@@ -12,7 +12,7 @@
  *   SET BIAS <0..3.3>         DC bias in volts: centre of the p-p swing,
  *                             default 1.65; clamped, not rail-limited
  *   SET HUM <0..3.3>          additive 50 Hz power-line interference, Vpp
- *   SET HR  <30..200>         heart rate, bpm
+ *   SET HR  <15..300>         heart rate, bpm
  *   SET CI  <150..1500>       PVC coupling interval in ms: a number parsed
  *                             like AMP/HR and clamped to 150..1500; the
  *                             engine also limits it to 80 % of the normal

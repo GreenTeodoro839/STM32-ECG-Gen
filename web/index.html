@@ -289,8 +289,8 @@
     <div class="control" id="hrControl">
       <div class="row"><label for="hr">心率 HR</label><span class="value"><span id="hrVal">75</span> bpm</span></div>
       <div class="slider-line">
-        <input type="range" id="hr" min="30" max="200" step="1" value="75" aria-label="心率滑块 (bpm)">
-        <input type="number" class="num" id="hrNum" min="30" max="200" step="1" value="75" inputmode="decimal" aria-label="心率 (bpm)">
+        <input type="range" id="hr" min="15" max="300" step="1" value="75" aria-label="心率滑块 (bpm)">
+        <input type="number" class="num" id="hrNum" min="15" max="300" step="1" value="75" inputmode="decimal" aria-label="心率 (bpm)">
       </div>
       <div class="hint" id="hrHint">改变 R-R 间期；心拍形态保持原始记录时长。</div>
     </div>
@@ -493,7 +493,7 @@
   const TPL_LABELS = { N: "N 正常", V: "V 室早PVC", L: "L 左束支", R: "R 右束支" };
 
   const PARAMS = {
-    hr:   { min: 30,  max: 200,  step: 1,    digits: 0, default: 75,   unit: "bpm" },
+    hr:   { min: 15,  max: 300,  step: 1,    digits: 0, default: 75,   unit: "bpm" },
     amp:  { min: 0.1, max: 3.3,  step: 0.05, digits: 2, default: 3.0,  unit: "Vpp" },
     bias: { min: 0,   max: 3.3,  step: 0.05, digits: 2, default: 1.65, unit: "V" },
     hum:  { min: 0,   max: 3.3,  step: 0.05, digits: 2, default: 0.0,  unit: "Vpp" },
@@ -637,7 +637,7 @@
   function effectiveCiInfo(hr, ci) {
     const hRaw = Number(hr);
     const cRaw = Number(ci);
-    const h = Number.isFinite(hRaw) && hRaw > 0 ? clamp(hRaw, 30, 200) : 75;
+    const h = Number.isFinite(hRaw) && hRaw > 0 ? clamp(hRaw, 15, 300) : 75;
     const c = Number.isFinite(cRaw) ? clamp(cRaw, 150, 1500) : 400;
     const rr = 60000 / h;
     const cap = 0.8 * rr;

@@ -84,6 +84,7 @@ S_TITLE = "心电发生器"
 S_OUT_ON = "输出:开"
 S_OUT_OFF = "输出:关"
 S_CLIP = "削顶"
+S_PREVIEW_TAG = "示意"
 S_LBL_RHYTHM = "心电节律"
 S_LBL_HR = "心率"
 S_LBL_AMP = "波形幅度"
@@ -190,36 +191,6 @@ def line_row(text: str) -> str:
     return row_str((0, text))
 
 
-def engine_twin_ms(host) -> int:
-    """Adaptive preview window from the current engine settings (mirrors
-    ui_calc_twin_ms() in App/Src/ui.c)."""
-    r = host.lib.shim_get_rhythm()
-    hr = max(host.lib.shim_get_hr(), 1.0)
-    rr = 60000.0 / hr
-
-    def clamp(v, lo, hi):
-        return min(max(v, lo), hi)
-
-    if r == 1:   # bigeminy
-        return int(clamp(max(2400.0, 2.0 * rr), 2000.0, 4800.0) + 0.5)
-    if r == 2:   # trigeminy
-        return int(clamp(max(2600.0, 3.0 * rr), 2400.0, 6000.0) + 0.5)
-    if r == 3:   # couplet
-        return int(clamp(max(3200.0, 4.0 * rr), 2800.0, 7200.0) + 0.5)
-    if r == 5:   # afib
-        return int(clamp(max(3200.0, 4.0 * rr), 2800.0, 6000.0) + 0.5)
-    if r == 8:   # custom
-        total = sum(rr_ms for _tpl, rr_ms in host.get_seq())
-        t = (2.0 * total) if total < 1600.0 else total
-        return int(clamp(t, 1000.0, 12000.0) + 0.5)
-    return int(clamp(max(2400.0, 2.0 * rr), 2000.0, 4500.0) + 0.5)
-
-
-def window_label(twin_ms: int) -> str:
-    tenths = (twin_ms + 50) // 100
-    return f"{tenths // 10}.{tenths % 10}s"
-
-
 def _place_cells(cells, col, text):
     for ch in text:
         w = 2 if ord(ch) >= 0x80 else 1
@@ -229,20 +200,14 @@ def _place_cells(cells, col, text):
         col += w
 
 
-def row13_cells_for(host, left: str, twin: int | None = None):
+def row13_cells_for(left: str):
     """Expected row 13: left prompt (indented like rows 8..12 when it fits)
-    plus right-aligned preview window label."""
-    if twin is None:
-        twin = engine_twin_ms(host)
-    wbuf = window_label(twin)
+    plus the right-aligned schematic tag "示意"."""
+    wbuf = S_PREVIEW_TAG
     lw = wide_width(left)
     ww = wide_width(wbuf)
     left_col = 1
     if left_col + lw + ww > 30:
-        left_col = 0
-    if lw + ww > 30:
-        wbuf = f"{(twin + 500) // 1000}s"
-        ww = wide_width(wbuf)
         left_col = 0
     right_col = 30 - ww
     cells = [" "] * 30
@@ -252,8 +217,8 @@ def row13_cells_for(host, left: str, twin: int | None = None):
     return [WIDE_CONT if c is None else ord(c) for c in cells]
 
 
-def row13_text_for(host, left: str, twin: int | None = None) -> str:
-    cells = row13_cells_for(host, left, twin)
+def row13_text_for(left: str) -> str:
+    cells = row13_cells_for(left)
     return "".join(chr(cp) for cp in cells if cp != WIDE_CONT)
 
 
@@ -475,9 +440,11 @@ def check_main_layout(host):
         c.eq(host.peek_row(r), right_aligned_row(label, value), f"row {r} text")
         check_wide_markers(c, r, cells, f"initial row {r}")
 
-    c.eq(host.peek_row(13), row13_text_for(host, S_HINT_RHYTHM), "row 13 idle hint for sel 0")
-    c.eq(host.peek_cells(13), row13_cells_for(host, S_HINT_RHYTHM), "row 13 hint cells")
-    c.ok(host.peek_row(13).endswith("2.4s"), f"row 13 shows window 2.4s: {host.peek_row(13)!r}")
+    c.eq(host.peek_row(13), row13_text_for(S_HINT_RHYTHM), "row 13 idle hint for sel 0")
+    c.eq(host.peek_cells(13), row13_cells_for(S_HINT_RHYTHM), "row 13 hint cells")
+    c.ok(host.peek_row(13).endswith(S_PREVIEW_TAG),
+         f"row 13 shows schematic tag: {host.peek_row(13)!r}")
+    c.ok(not host.peek_row(13).endswith("s"), f"row 13 has no time window label: {host.peek_row(13)!r}")
     check_wide_markers(c, 13, host.peek_cells(13), "initial row 13")
     c.eq(host.peek_row(14), line_row(S_FOOTER), "row 14 footer text")
     c.eq(wide_width(S_FOOTER), 30, "footer text is 30 cells wide")
@@ -544,7 +511,7 @@ def check_selection(host):
         host.tap(8)
         sel = host.state()["sel"]
         seen.append(sel)
-        c.eq(host.peek_row(13), row13_text_for(host, hints[sel]), f"hint row for sel {sel}")
+        c.eq(host.peek_row(13), row13_text_for(hints[sel]), f"hint row for sel {sel}")
         check_selected_band(c, host, sel, f"KEY8 sel {sel}")
     c.eq(seen, [0, 1, 2, 3, 4, 0], "KEY8 moves down cyclically 0,1,2,3,4,0")
 
@@ -554,14 +521,14 @@ def check_selection(host):
         host.tap(4)
         sel = host.state()["sel"]
         seen.append(sel)
-        c.eq(host.peek_row(13), row13_text_for(host, hints[sel]), f"hint row after KEY4 sel {sel}")
+        c.eq(host.peek_row(13), row13_text_for(hints[sel]), f"hint row after KEY4 sel {sel}")
     c.eq(seen, [0, 4, 3, 2, 1, 0], "KEY4 moves up cyclically 0,4,3,2,1,0")
 
     # row 13 never rotates over time: frozen clock 0 / 3000 / 6000 ms
     fresh(host)
     base_text = host.peek_row(13)
     base_cells = host.peek_cells(13)
-    c.eq(base_text, row13_text_for(host, S_HINT_RHYTHM), "row 13 text at t=0")
+    c.eq(base_text, row13_text_for(S_HINT_RHYTHM), "row 13 text at t=0")
     host.stats_reset()
     for t in (0, 3000, 6000, 9000):
         host.set_time(t)
@@ -643,12 +610,12 @@ def check_numeric_input(host):
     fresh(host)
     select_row(host, 1)
     c.eq(host.state(), {"page": "main", "sel": 1, "editing": 0}, "HR row selected")
-    c.eq(host.peek_row(13), row13_text_for(host, S_HINT_NUM), "HR idle hint")
+    c.eq(host.peek_row(13), row13_text_for(S_HINT_NUM), "HR idle hint")
     host.tap(1)
     c.eq(host.state()["editing"], 1, "digit starts HR editing")
     c.approx(host.lib.shim_get_hr(), 75.0, "draft does not change engine HR")
     c.eq(host.peek_row(9), edit_row(S_LBL_HR, "1", S_UNIT_BPM), "HR draft shows 1_")
-    c.eq(host.peek_row(13), row13_text_for(host, S_INPUT_HINT + " 30-200"), "HR editing hint range 30-200")
+    c.eq(host.peek_row(13), row13_text_for(S_INPUT_HINT + " 15-300"), "HR editing hint range 15-300")
     host.tap(2)
     host.tap(14)
     c.eq(host.state()["editing"], 1, "still editing after digits 120")
@@ -670,7 +637,7 @@ def check_numeric_input(host):
     c.eq(host.state(), {"page": "main", "sel": 1, "editing": 0}, "KEY15 confirms and exits editing")
     c.approx(host.lib.shim_get_hr(), 120.0, "engine HR becomes 120")
     c.eq(host.peek_row(9), param_row(S_LBL_HR, "120 次/分"), "HR row shows 120 次/分")
-    c.eq(host.peek_row(13), row13_text_for(host, S_HINT_NUM), "hint back to idle after confirm")
+    c.eq(host.peek_row(13), row13_text_for(S_HINT_NUM), "hint back to idle after confirm")
     c.eq(host.seg_value(), 120, "7-seg shows 120 after confirm")
     c.eq(int(np.count_nonzero(host.canvas() == INPUT_BG)), 0, "amber gone after confirm")
     check_selected_band(c, host, 1, "after HR confirm")
@@ -678,11 +645,11 @@ def check_numeric_input(host):
     # ---- AMP: '.' on empty -> "0.", 0.5 -> 0.50 Vpp
     fresh(host)
     select_row(host, 2)
-    c.eq(host.peek_row(13), row13_text_for(host, S_HINT_NUM), "AMP idle hint")
+    c.eq(host.peek_row(13), row13_text_for(S_HINT_NUM), "AMP idle hint")
     host.tap(13)
     c.eq(host.state()["editing"], 1, "AMP dot starts editing")
     c.eq(host.peek_row(10), edit_row(S_LBL_AMP, "0.", "Vpp"), "dot-on-empty auto 0.")
-    c.eq(host.peek_row(13), row13_text_for(host, S_INPUT_HINT + " 0.1-3.3"), "AMP editing hint range 0.1-3.3")
+    c.eq(host.peek_row(13), row13_text_for(S_INPUT_HINT + " 0.1-3.3"), "AMP editing hint range 0.1-3.3")
     host.tap(6)     # '5'
     c.eq(host.peek_row(10), edit_row(S_LBL_AMP, "0.5", "Vpp"), "AMP row 0.5_ Vpp")
     host.tap(13)    # duplicate '.' ignored
@@ -693,7 +660,7 @@ def check_numeric_input(host):
     c.eq(host.state()["editing"], 0, "AMP confirm exits editing")
     c.approx(host.lib.shim_get_amp(), 0.50, "engine AMP 0.50 Vpp")
     c.eq(host.peek_row(10), param_row(S_LBL_AMP, "0.50 Vpp"), "AMP row 0.50 Vpp")
-    c.eq(host.peek_row(13), row13_text_for(host, S_HINT_NUM), "AMP hint back to idle")
+    c.eq(host.peek_row(13), row13_text_for(S_HINT_NUM), "AMP hint back to idle")
 
     # ---- decimal rules: max 2 decimals, max 5 chars
     fresh(host)
@@ -743,7 +710,7 @@ def check_numeric_input(host):
          "backspace deleting last char exits editing, stays on main")
     c.approx(host.lib.shim_get_hr(), 75.0, "backspace to empty leaves engine HR unchanged")
     c.eq(host.peek_row(9), param_row(S_LBL_HR, "75 次/分"), "HR row restored after backspace exit")
-    c.eq(host.peek_row(13), row13_text_for(host, S_HINT_NUM), "hint restored after backspace exit")
+    c.eq(host.peek_row(13), row13_text_for(S_HINT_NUM), "hint restored after backspace exit")
     host.tap(15)
     c.eq(host.state()["editing"], 0, "KEY15 on empty draft ignored")
     c.approx(host.lib.shim_get_hr(), 75.0, "KEY15 after backspace-exit leaves HR")
@@ -754,7 +721,7 @@ def check_numeric_input(host):
     for k in (1, 13, 2, 6):     # 1 . 2 5
         host.tap(k)
     c.eq(host.peek_row(11), edit_row(S_LBL_BIAS, "1.25", "V"), "BIAS draft 1.25")
-    c.eq(host.peek_row(13), row13_text_for(host, S_INPUT_HINT + " 0-3.3"), "BIAS editing hint range 0-3.3")
+    c.eq(host.peek_row(13), row13_text_for(S_INPUT_HINT + " 0-3.3"), "BIAS editing hint range 0-3.3")
     host.tap(15)
     c.approx(host.lib.shim_get_bias(), 1.25, "engine BIAS 1.25 V")
     c.eq(host.peek_row(11), param_row(S_LBL_BIAS, "1.25 V"), "BIAS row 1.25 V")
@@ -765,7 +732,7 @@ def check_numeric_input(host):
     for k in (14, 13, 6):       # 0 . 5
         host.tap(k)
     c.eq(host.peek_row(12), edit_row(S_LBL_HUM, "0.5", "Vpp"), "HUM draft 0.5")
-    c.eq(host.peek_row(13), row13_text_for(host, S_INPUT_HINT + " 0-3.3"), "HUM editing hint range 0-3.3")
+    c.eq(host.peek_row(13), row13_text_for(S_INPUT_HINT + " 0-3.3"), "HUM editing hint range 0-3.3")
     host.tap(15)
     c.approx(host.lib.shim_get_hum(), 0.50, "engine HUM 0.50 Vpp")
     c.eq(host.peek_row(12), param_row(S_LBL_HUM, "0.50 Vpp"), "HUM row 0.50 Vpp")
@@ -777,17 +744,18 @@ def check_numeric_input(host):
     for k in (11, 11, 11):
         host.tap(k)             # 999
     host.tap(15)
-    c.approx(host.lib.shim_get_hr(), 200.0, "HR input 999 clamps to 200")
-    c.eq(host.peek_row(9), param_row(S_LBL_HR, "200 次/分"), "HR row 200 次/分")
-    c.eq(host.seg_value(), 200, "7-seg 200")
+    c.approx(host.lib.shim_get_hr(), 300.0, "HR input 999 clamps to 300")
+    c.eq(host.peek_row(9), param_row(S_LBL_HR, "300 次/分"), "HR row 300 次/分")
+    c.eq(host.seg_value(), 300, "7-seg 300")
 
     fresh(host)
     select_row(host, 1)
     for k in (1, 14):
         host.tap(k)             # 10
     host.tap(15)
-    c.approx(host.lib.shim_get_hr(), 30.0, "HR input 10 clamps to 30")
-    c.eq(host.peek_row(9), param_row(S_LBL_HR, "30 次/分"), "HR row 30 次/分")
+    c.approx(host.lib.shim_get_hr(), 15.0, "HR input 10 clamps to 15")
+    c.eq(host.peek_row(9), param_row(S_LBL_HR, "15 次/分"), "HR row 15 次/分")
+    c.eq(host.seg_value(), 15, "7-seg 15")
 
     fresh(host)
     select_row(host, 2)
@@ -850,7 +818,7 @@ def check_numeric_input(host):
     host.tap(8)
     c.eq(host.state(), {"page": "main", "sel": 1, "editing": 0}, "HR row selected under custom rhythm")
     c.eq(host.peek_row(9), param_row(S_LBL_HR, "序列均值 74"), "custom HR row 序列均值 74")
-    c.eq(host.peek_row(13), row13_text_for(host, S_HINT_CUSTOM_HR), "custom HR hint")
+    c.eq(host.peek_row(13), row13_text_for(S_HINT_CUSTOM_HR), "custom HR hint")
     img = host.canvas()
     row9 = band(img, 9)
     c.ok(int(np.count_nonzero(row9 == MUTED)) > 30, "custom mean drawn in muted gray on selected row")
@@ -866,7 +834,7 @@ def check_numeric_input(host):
     c.eq(colors_in(row9), {BG, LABEL, MUTED}, "unselected custom HR row colours bg/label/muted")
     host.tap(4)
     c.eq(host.state(), {"page": "main", "sel": 1, "editing": 0}, "back on HR row under custom")
-    c.eq(host.peek_row(13), row13_text_for(host, S_HINT_CUSTOM_HR), "custom HR hint again on sel 1")
+    c.eq(host.peek_row(13), row13_text_for(S_HINT_CUSTOM_HR), "custom HR hint again on sel 1")
     for k in (1, 2, 3, 5, 6, 14, 13, KEY_MINUS, KEY_PLUS):
         host.tap(k)
         c.eq(host.state()["editing"], 0, f"KEY {k} on custom HR keeps editing 0")
@@ -883,7 +851,7 @@ def check_numeric_input(host):
     c.eq(host.seg_value(), 90, "custom 700/300/1000 mean 90 on 7-seg")
     c.eq(host.peek_row(9), param_row(S_LBL_HR, "序列均值 90"), "custom HR row 序列均值 90")
     return c.result("direct numeric input HR/AMP/BIAS/HUM with amber box, dot/decimal/max-length rules, "
-                    "clamping, backspace, row-switch cancel, editing hints 30-200/0.1-3.3/0-3.3/0-3.3, "
+                    "clamping, backspace, row-switch cancel, editing hints 15-300/0.1-3.3/0-3.3/0-3.3, "
                     "and custom-rhythm gray 序列均值 matched to the 7-seg")
 
 
@@ -904,18 +872,18 @@ def check_independent_keys(host):
     host.tap(KEY_PLUS)
     c.approx(host.lib.shim_get_hr(), 76.0, "KEY_PLUS(18) increases HR to 76")
     c.eq(host.seg_value(), 76, "7-seg follows independent-key HR step")
-    host.lib.shim_set_hr(30.0)
+    host.lib.shim_set_hr(15.0)
     host.pump()
     host.tap(KEY_MINUS)
-    c.approx(host.lib.shim_get_hr(), 30.0, "HR minus clamps at 30")
+    c.approx(host.lib.shim_get_hr(), 15.0, "HR minus clamps at 15")
     host.tap(KEY_PLUS)
-    c.approx(host.lib.shim_get_hr(), 31.0, "HR plus from 30 -> 31")
-    host.lib.shim_set_hr(200.0)
+    c.approx(host.lib.shim_get_hr(), 16.0, "HR plus from 15 -> 16")
+    host.lib.shim_set_hr(300.0)
     host.pump()
     host.tap(KEY_PLUS)
-    c.approx(host.lib.shim_get_hr(), 200.0, "HR plus clamps at 200")
+    c.approx(host.lib.shim_get_hr(), 300.0, "HR plus clamps at 300")
     host.tap(KEY_MINUS)
-    c.approx(host.lib.shim_get_hr(), 199.0, "HR minus from 200 -> 199")
+    c.approx(host.lib.shim_get_hr(), 299.0, "HR minus from 300 -> 299")
 
     # ---- AMP +-0.05 Vpp, clamp 0.10..3.30
     fresh(host)
@@ -994,7 +962,7 @@ def check_independent_keys(host):
     c.eq(host.state()["editing"], 0, "KEY_PLUS cancels HR draft")
     c.approx(host.lib.shim_get_hr(), 76.0, "KEY_PLUS steps engine HR 75 -> 76 (draft 12 discarded)")
     c.eq(host.peek_row(9), param_row(S_LBL_HR, "76 次/分"), "HR row 76 after cancel+step")
-    c.eq(host.peek_row(13), row13_text_for(host, S_HINT_NUM), "hint idle after plus cancels draft")
+    c.eq(host.peek_row(13), row13_text_for(S_HINT_NUM), "hint idle after plus cancels draft")
     host.tap(8)                 # sel 2 AMP
     host.tap(1)
     host.tap(13)
@@ -1193,7 +1161,7 @@ def check_independent_keys(host):
         host.set_time(t)
         host.ui_task()
         c.eq(host.lib.shim_is_running(), 1, f"KEY16 held: running unchanged at {t} ms")
-    c.eq(host.peek_row(13), row13_text_for(host, S_HOLD_RESET + " [#   ]"),
+    c.eq(host.peek_row(13), row13_text_for(S_HOLD_RESET + " [#   ]"),
          "KEY16 held: progress bar at 500 ms")
     host.set_time(600)
     host.inject_release(16)
@@ -1223,7 +1191,7 @@ def check_key16_output_longpress(host):
     host.ui_task()
     c.eq(host.lib.shim_is_running(), 1, "KEY16 press alone does not toggle output")
     c.eq(host.state()["page"], "main", "still on main page while holding 16")
-    c.eq(host.peek_row(13), row13_text_for(host, S_HOLD_RESET + " [    ]"), "hold progress [    ] at t=0")
+    c.eq(host.peek_row(13), row13_text_for(S_HOLD_RESET + " [    ]"), "hold progress [    ] at t=0")
     host.pump()                 # finish the chunked redraw of the progress row at t=0
     img = host.canvas()
     row13 = band(img, 13)
@@ -1231,14 +1199,14 @@ def check_key16_output_longpress(host):
     c.eq(colors_in(row13), {BG, AMBER, HINT}, "hold progress row 13 colors + window label")
     host.set_time(1999)
     host.ui_task()
-    c.eq(host.peek_row(13), row13_text_for(host, S_HOLD_RESET + " [### ]"), "hold progress [### ] at 1999 ms")
+    c.eq(host.peek_row(13), row13_text_for(S_HOLD_RESET + " [### ]"), "hold progress [### ] at 1999 ms")
     c.eq(host.lib.shim_is_running(), 1, "no restore/toggle before 2000 ms")
     host.inject_release(16)
     host.ui_task()
     host.pump()
     c.eq(host.lib.shim_is_running(), 0, "release before 2 s toggles output off")
     c.eq(host.peek_row(0), header_row(False, False), "header 输出:关 after short press")
-    c.eq(host.peek_row(13), row13_text_for(host, S_HINT_RHYTHM), "row 13 back to idle hint after release")
+    c.eq(host.peek_row(13), row13_text_for(S_HINT_RHYTHM), "row 13 back to idle hint after release")
     c.eq(host.seg_value(), SEG_BLANK, "7-seg blank when output off")
     c.eq(int(np.count_nonzero(band(host.canvas(), 13) == AMBER)), 0, "no amber in row 13 after release")
     host.set_time(3000)
@@ -1251,20 +1219,20 @@ def check_key16_output_longpress(host):
     host.set_time(1000)
     host.inject_key(16)
     host.ui_task()
-    c.eq(host.peek_row(13), row13_text_for(host, S_HOLD_RESET + " [    ]"), "hold starts at [    ]")
+    c.eq(host.peek_row(13), row13_text_for(S_HOLD_RESET + " [    ]"), "hold starts at [    ]")
     steps = [(1499, "    "), (1500, "#   "), (1999, "#   "), (2000, "##  "),
              (2500, "### "), (2999, "### "), (3000, "####")]
     for t, bar in steps:
         host.set_time(t)
         host.pump()             # finish any chunked redraw at this timestamp
-        c.eq(host.peek_row(13), row13_text_for(host, S_HOLD_RESET + f" [{bar}]"), f"hold progress [{bar}] at {t} ms")
+        c.eq(host.peek_row(13), row13_text_for(S_HOLD_RESET + f" [{bar}]"), f"hold progress [{bar}] at {t} ms")
         c.eq(colors_in(band(host.canvas(), 13)), {BG, AMBER, HINT}, f"hold progress amber at {t} ms")
     c.eq(host.lib.shim_is_running(), 1, "restore at 2000 ms keeps running 1")
     host.set_time(3500)
     host.inject_release(16)
     host.pump()
     c.eq(host.lib.shim_is_running(), 1, "release after long-press fire does not toggle output")
-    c.eq(host.peek_row(13), row13_text_for(host, S_HINT_RHYTHM), "row 13 idle after release")
+    c.eq(host.peek_row(13), row13_text_for(S_HINT_RHYTHM), "row 13 idle after release")
 
     # ---- long press from non-default settings with open draft, output off
     host.configure(rhythm="lbbb", hr=133.0, amp=1.25, hum=0.45, ci=650.0,
@@ -1289,13 +1257,13 @@ def check_key16_output_longpress(host):
     host.inject_key(16)
     host.ui_task()
     c.eq(host.state()["editing"], 1, "long press starts while draft is open")
-    c.eq(host.peek_row(13), row13_text_for(host, S_HOLD_RESET + " [    ]"), "progress overrides editing hint")
+    c.eq(host.peek_row(13), row13_text_for(S_HOLD_RESET + " [    ]"), "progress overrides editing hint")
     host.set_time(11999)
     host.ui_task()
     c.approx(host.lib.shim_get_amp(), 1.25, "no reset before 2000 ms")
     c.eq(host.lib.shim_get_rhythm(), 8, "rhythm still custom at 1999 ms")
     c.eq(host.state()["editing"], 1, "draft still open at 1999 ms")
-    c.eq(host.peek_row(13), row13_text_for(host, S_HOLD_RESET + " [### ]"), "progress [### ] at 1999 ms")
+    c.eq(host.peek_row(13), row13_text_for(S_HOLD_RESET + " [### ]"), "progress [### ] at 1999 ms")
     host.set_time(12000)
     host.pump()
     c.eq(host.state(), {"page": "main", "sel": 2, "editing": 0}, "long press exits editing, sel unchanged")
@@ -1314,14 +1282,14 @@ def check_key16_output_longpress(host):
     c.eq(host.peek_row(0), header_row(True, False), "restore header 输出:开, no clip")
     c.eq(host.peek_row(8), rhythm_row(0), "restore rhythm row 1 正常窦性")
     c.eq(host.peek_row(10), param_row(S_LBL_AMP, "3.00 Vpp"), "restore AMP row 3.00 Vpp")
-    c.eq(host.peek_row(13), row13_text_for(host, S_HOLD_RESET + " [####]"), "progress full [####] while held after fire")
+    c.eq(host.peek_row(13), row13_text_for(S_HOLD_RESET + " [####]"), "progress full [####] while held after fire")
     host.set_time(15000)
     host.ui_task()
     c.approx(host.lib.shim_get_amp(), 3.0, "defaults remain while still held")
     host.inject_release(16)
     host.pump()
     c.eq(host.lib.shim_is_running(), 1, "release after fired long press does not toggle output")
-    c.eq(host.peek_row(13), row13_text_for(host, S_HINT_NUM), "row 13 idle hint after release (sel 2)")
+    c.eq(host.peek_row(13), row13_text_for(S_HINT_NUM), "row 13 idle hint after release (sel 2)")
 
     # ---- protocol KEY 16 tap (press + release at 0 ms) toggles output
     fresh(host)
@@ -1854,7 +1822,7 @@ def check_redraw_budget(host):
         row_cells((1, S_LBL_AMP), (29 - wide_width("3.00 Vpp"), "3.00 Vpp")),
         row_cells((1, S_LBL_BIAS), (29 - wide_width("1.65 V"), "1.65 V")),
         row_cells((1, S_LBL_HUM), (29 - wide_width("0.00 Vpp"), "0.00 Vpp")),
-        row13_cells_for(host, S_HINT_RHYTHM),
+        row13_cells_for(S_HINT_RHYTHM),
         row_cells((0, S_FOOTER)),
     ]
     expected_text = sum(1 for cells in init_cells for cp in cells if cp != WIDE_CONT) + 9
@@ -1878,7 +1846,7 @@ def check_redraw_budget(host):
     c.ok(int(np.count_nonzero(scale0 == SCALE)) > 100, "scale labels drawn in COL_SCALE")
     c.eq(int(np.count_nonzero(scale0 == AXIS)), 112, "axis column x=25 drawn COL_AXIS (112 px)")
     trace_px = int(np.count_nonzero(canvas0[16:128, 26:] == WAVE))
-    c.ok(trace_px > 500, f"initial static preview trace present ({trace_px} px)")
+    c.ok(trace_px > 300, f"initial static preview trace present ({trace_px} px)")
     c.eq(hb_pixel(canvas0), ON, "heartbeat bright at t=0")
 
     # ---- steady state: zero SPI while nothing changes (dim heartbeat phase)
@@ -1921,25 +1889,39 @@ def check_redraw_budget(host):
     c.ok(np.array_equal(host.canvas()[16:128, 0:26], scale0),
          "scale area x=0..25 untouched across heartbeat periods")
 
-    # ---- parameter change triggers a full static preview repaint, then settles
+    # ---- HR change: text row + 7-seg only; the one-cycle schematic stays put
     fresh(host)
     host.set_time(200)
     host.pump()
-    wave_before = host.canvas()[16:128, 26:].copy()
+    wave_before = host.canvas()[16:128, :].copy()
     host.stats_reset()
     host.lib.shim_set_hr(100.0)
     host.ui_task()
-    c.ok(host.busy(), "parameter change: preview redraw still pending after one Task")
-    first = host.stats()
-    c.ok(first["op_bytes"] <= budget, f"parameter change first Task bytes {first['op_bytes']} <= {budget}")
     host.pump()
     st = host.stats()
-    c.ok(st["op_bytes"] > 20000, f"parameter change repaints static preview ({st['op_bytes']} B)")
-    c.ok(st["max_task_bytes"] <= budget, f"parameter change max Task bytes {st['max_task_bytes']} <= {budget}")
-    c.ok(st["max_op_bytes"] <= max_call, f"parameter change max op bytes {st['max_op_bytes']} <= {max_call}")
-    c.eq(st["full_ops"], 0, "parameter change: no full-area op")
+    c.eq(st["rect_calls"], 0, f"HR change draws no rect/waveform ops ({st['rect_calls']})")
+    c.ok(1 <= st["text_calls"] <= 12, f"HR change redraws only HR row text ({st['text_calls']} glyphs)")
+    c.ok(np.array_equal(host.canvas()[16:128, :], wave_before),
+         "HR change leaves waveform area byte-identical")
+    c.ok(not host.busy(), "HR change settles immediately without waveform redraw")
+    c.eq(host.seg_value(), 100, "HR change updates 7-seg to 100")
+
+    # ---- AMP change triggers a full static preview repaint, then settles
+    wave_before = host.canvas()[16:128, 26:].copy()
+    host.stats_reset()
+    host.lib.shim_set_amp(1.5)
+    host.ui_task()
+    c.ok(host.busy(), "AMP change: preview redraw still pending after one Task")
+    first = host.stats()
+    c.ok(first["op_bytes"] <= budget, f"AMP change first Task bytes {first['op_bytes']} <= {budget}")
+    host.pump()
+    st = host.stats()
+    c.ok(st["op_bytes"] > 20000, f"AMP change repaints static preview ({st['op_bytes']} B)")
+    c.ok(st["max_task_bytes"] <= budget, f"AMP change max Task bytes {st['max_task_bytes']} <= {budget}")
+    c.ok(st["max_op_bytes"] <= max_call, f"AMP change max op bytes {st['max_op_bytes']} <= {max_call}")
+    c.eq(st["full_ops"], 0, "AMP change: no full-area op")
     c.ok(not np.array_equal(host.canvas()[16:128, 26:], wave_before),
-         "preview content changed after HR change")
+         "preview content changed after AMP change")
     host.stats_reset()
     host.ui_task()
     c.eq(host.stats()["op_calls"], 0, "settled preview: no further SPI")
@@ -2062,139 +2044,354 @@ def check_redraw_budget(host):
 
 
 # ===========================================================================
-# 11. Static preview: adaptive window, real waveforms, OUT OFF, heartbeat
+# 11. Static schematic preview: one-cycle layout, real voltage, hum ripple
 # ===========================================================================
+SINGLE_SPAN_MS = 800.0 / 0.90               # template stretched over 90 % width
+SINGLE_BEAT_MS = 0.05 * SINGLE_SPAN_MS      # 5 % flat left margin
+TPL_PEAK_MS = {
+    "normal": 115.0 / 360.0 * 1000.0,
+    "pvc": 116.0 / 360.0 * 1000.0,
+    "lbbb": 115.0 / 360.0 * 1000.0,
+    "rbbb": 117.0 / 360.0 * 1000.0,
+}
+TPL_RANGE = {
+    "normal": (-172, 1000),
+    "pvc": (-1050, 2366),
+    "lbbb": (-670, 1285),
+    "rbbb": (-1017, 1106),
+}
+TAG_CELLS = [ord("示"), WIDE_CONT, ord("意"), WIDE_CONT]
+
+
+def y_of_volts(v):
+    """Mirror wave_y_of_volts()/wave_y_of_code() in App/Src/ui.c."""
+    code = min(max(int(v * (4095.0 / 3.3) + 0.5), 0), 4095)
+    dy = (code * 111 + 2047) // 4095
+    return 16 + 111 - dy
+
+
+def wave_cols(img):
+    """(top_y, bottom_y) of WAVE pixels for each preview column rel=0..213."""
+    wave = img[16:128, 26:240]
+    out = []
+    for rel in range(214):
+        ys = np.nonzero(wave[:, rel] == WAVE)[0] + 16
+        out.append((int(ys.min()), int(ys.max())) if len(ys) else None)
+    return out
+
+
+def baseline_y_for(mn, mx, amp, bias):
+    """Screen y of template sample 0 (raw 0) at the p-p centre bias."""
+    mid = 0.5 * (mn + mx)
+    span = float(mx - mn)
+    return y_of_volts(bias + (0.0 - mid) / span * amp)
+
+
 def check_static_preview(host):
     c = Chk()
 
-    # ---- adaptive time window labels for every rhythm / HR combination
-    cases = [
-        ("normal", 75.0, 2400, "2.4s"),
-        ("normal", 30.0, 4000, "4.0s"),
-        ("normal", 200.0, 2400, "2.4s"),
-        ("vt", 75.0, 2400, "2.4s"),
-        ("lbbb", 75.0, 2400, "2.4s"),
-        ("rbbb", 75.0, 2400, "2.4s"),
-        ("bigeminy", 75.0, 2400, "2.4s"),
-        ("bigeminy", 30.0, 4000, "4.0s"),
-        ("trigeminy", 75.0, 2600, "2.6s"),
-        ("trigeminy", 30.0, 6000, "6.0s"),
-        ("couplet", 75.0, 3200, "3.2s"),
-        ("couplet", 30.0, 7200, "7.2s"),
-        ("afib", 75.0, 3200, "3.2s"),
-        ("afib", 200.0, 3200, "3.2s"),
-    ]
-    for rhythm, hr, want_ms, want_txt in cases:
+    # ---- row 13 always shows the concise schematic tag, never a time window
+    for rhythm, hr in (("normal", 15.0), ("normal", 75.0), ("normal", 300.0),
+                       ("vt", 75.0), ("lbbb", 75.0), ("rbbb", 75.0),
+                       ("bigeminy", 75.0), ("trigeminy", 75.0), ("couplet", 75.0),
+                       ("afib", 75.0), ("afib", 300.0), ("custom", 75.0)):
         fresh(host, rhythm=rhythm, hr=hr)
-        c.eq(engine_twin_ms(host), want_ms, f"T_win {rhythm} @ {hr} bpm")
-        c.eq(host.peek_row(13), row13_text_for(host, S_HINT_RHYTHM), f"row13 window layout {rhythm}@{hr}")
-        c.ok(host.peek_row(13).endswith(want_txt), f"row13 shows {want_txt} for {rhythm}@{hr}: {host.peek_row(13)!r}")
-        c.eq(host.peek_cells(13), row13_cells_for(host, S_HINT_RHYTHM), f"row13 cells {rhythm}@{hr}")
+        c.eq(host.peek_row(13), row13_text_for(S_HINT_RHYTHM),
+             f"row13 hint/tag {rhythm}@{hr}")
+        c.eq(host.peek_cells(13)[26:30], TAG_CELLS, f"row13 right tag 示意 {rhythm}@{hr}")
+        c.ok(not host.peek_row(13).rstrip().endswith("s"),
+             f"row13 no time label {rhythm}@{hr}: {host.peek_row(13)!r}")
 
+    # longest prompt (custom-HR hint) still fits beside the tag on one row
     fresh(host, rhythm="custom")
-    c.eq(engine_twin_ms(host), 3250, "T_win custom default sum 800+800+400+1250 = 3250 ms")
-    c.ok(host.peek_row(13).endswith("3.3s"), f"custom default window 3.3s: {host.peek_row(13)!r}")
-    fresh(host, rhythm="custom")
-    host.set_seq([("N", 400), ("V", 400)])
-    host.pump()
-    c.eq(engine_twin_ms(host), 1600, "T_win custom short sum 800 -> 2*800 = 1600 ms")
-    c.ok(host.peek_row(13).endswith("1.6s"), "short custom window shown as 1.6s")
-    fresh(host, rhythm="custom")
-    host.set_seq([("N", 200)])
-    host.pump()
-    c.eq(engine_twin_ms(host), 1000, "T_win custom single 200 ms -> 2*200 clamped to 1000 ms")
-    c.ok(host.peek_row(13).endswith("1.0s"), "tiny custom window clamped to 1.0s")
-    fresh(host, rhythm="custom")
-    host.set_seq([("N", 800)] * 16)
-    host.pump()
-    c.eq(engine_twin_ms(host), 12000, "T_win custom 16x800 -> clamped to 12000 ms")
-    c.ok(host.peek_row(13).endswith("12.0s"), "long custom window shown as 12.0s")
     host.tap(8)
-    c.eq(host.state()["sel"], 1, "long custom HR row selected")
-    c.eq(host.peek_row(13), row13_text_for(host, S_HINT_CUSTOM_HR), "long custom HR hint row13")
-    c.ok(host.peek_row(13).endswith("12s"), f"long custom HR hint shortens label to 12s: {host.peek_row(13)!r}")
+    c.eq(host.state()["sel"], 1, "custom HR row selected")
+    c.eq(host.peek_row(13), row13_text_for(S_HINT_CUSTOM_HR), "long custom HR hint + 示意")
+    c.eq(host.peek_cells(13)[26:30], TAG_CELLS, "long hint does not overlap 示意")
     c.eq(wide_width(host.peek_row(13)), 30, "row13 visible text spans 30 cells without overlap")
 
-    # ---- normal 75 bpm: real ECG template, 3 R peaks in 2.4 s window
+    # ---- the one-cycle schematic is independent of HR for every rhythm
+    for rhythm in ("normal", "vt", "lbbb", "rbbb", "bigeminy", "trigeminy",
+                   "couplet", "afib", "custom"):
+        fresh(host, rhythm=rhythm, hr=15.0)
+        w15 = host.canvas()[16:128, :].copy()
+        fresh(host, rhythm=rhythm, hr=75.0)
+        w75 = host.canvas()[16:128, :].copy()
+        fresh(host, rhythm=rhythm, hr=300.0)
+        w300 = host.canvas()[16:128, :].copy()
+        c.ok(np.array_equal(w15, w75) and np.array_equal(w75, w300),
+             f"{rhythm}: schematic identical at HR 15/75/300 (decoupled from HR)")
+
+    # ---- single-beat rhythms: one stretched template over 90 % of the width
+    single = (("normal", "normal"), ("vt", "pvc"),
+              ("lbbb", "lbbb"), ("rbbb", "rbbb"))
+    single_width = {}
+    for rhythm, tpl in single:
+        fresh(host, rhythm=rhythm, hr=75.0, amp=3.0, hum=0.0, bias=1.65)
+        img = host.canvas()
+        trace_px = int(np.count_nonzero(img[16:128, 26:] == WAVE))
+        c.ok(trace_px > 300, f"{rhythm}: trace drawn ({trace_px} px)")
+        groups = peak_groups(img, 50)
+        c.eq(len(groups), 1, f"{rhythm}: exactly one stretched beat: {groups}")
+        if groups:
+            ex = expected_peak_x(SINGLE_BEAT_MS, SINGLE_SPAN_MS, TPL_PEAK_MS[tpl])
+            c.ok(abs(groups[0][3] - ex) <= 3.0,
+                 f"{rhythm}: R peak near x={ex:.1f} (got {groups[0][3]})")
+            single_width[rhythm] = groups[0][1] - groups[0][0] + 1
+        mn, mx = TPL_RANGE[tpl]
+        base_y = baseline_y_for(mn, mx, 3.0, 1.65)
+        cs = wave_cols(img)
+        c.ok(all(cs[rel] == (base_y, base_y) for rel in range(0, 9)),
+             f"{rhythm}: flat 5% left baseline margin (y={base_y})")
+        c.ok(all(cs[rel] == (base_y, base_y) for rel in range(205, 214)),
+             f"{rhythm}: flat 5% right baseline margin (y={base_y})")
+        nonbase = [rel for rel, col in enumerate(cs)
+                   if col is not None and col != (base_y, base_y)]
+        c.ok(bool(nonbase) and nonbase[0] <= 25 and nonbase[-1] >= 188,
+             f"{rhythm}: waveform spans the width (cols {nonbase[0] if nonbase else None}"
+             f"..{nonbase[-1] if nonbase else None})")
+    c.ok(single_width.get("normal", 99) <= 5,
+         f"normal QRS group narrow ({single_width.get('normal')} cols)")
+    c.ok(single_width.get("vt", 0) >= 12,
+         f"PVC/VT broad complex across stretched width ({single_width.get('vt')} cols)")
+
+    # ---- AMP / BIAS scale and move the real voltage trace
     fresh(host, rhythm="normal", hr=75.0, amp=3.0, hum=0.0, bias=1.65)
-    img = host.canvas()
-    mins = wave_min_y_by_col(img)
-    trace_px = int(np.count_nonzero(img[16:128, 26:] == WAVE))
-    c.ok(trace_px > 500, f"normal preview trace drawn ({trace_px} px)")
-    c.ok(20 <= min(mins) <= 22, f"normal R peak reaches ~3.15 V (top y={min(mins)})")
-    groups = peak_groups(img, 50)
-    c.eq(len(groups), 3, f"normal 75 bpm 2.4 s shows 3 beats: {groups}")
-    for idx, beat in enumerate((0.0, 800.0, 1600.0)):
-        ex = expected_peak_x(beat, 2400)
-        c.ok(abs(groups[idx][3] - ex) <= 3,
-             f"normal beat {idx} peak near x={ex:.1f} (got {groups[idx][3]})")
-    c.eq(colors_in(img[16:128, :26]), {BG, SCALE, AXIS}, "scale column fixed x<26 colours")
-
-    # ---- HR 120: window stays 2.4 s, 5 beats visible, redraw on change
-    host.lib.shim_set_hr(120.0)
-    host.pump()
-    img = host.canvas()
-    c.eq(engine_twin_ms(host), 2400, "HR 120 T_win still 2400 ms")
-    groups = peak_groups(img, 50)
-    c.eq(len(groups), 5, f"HR 120 in 2.4 s shows 5 beats: {groups}")
-    for idx, beat in enumerate((0.0, 500.0, 1000.0, 1500.0, 2000.0)):
-        ex = expected_peak_x(beat, 2400)
-        c.ok(abs(groups[idx][3] - ex) <= 3, f"HR120 beat {idx} near x={ex:.1f} (got {groups[idx][3]})")
-
-    # ---- AMP / BIAS / HUM / CI / rhythm / custom sequence all trigger redraw
-    fresh(host)
-    host.set_time(200)
-    host.pump()
-    w0 = host.canvas()[16:128, 26:].copy()
+    y_amp3 = min(wave_min_y_by_col(host.canvas()))
+    c.ok(20 <= y_amp3 <= 23, f"normal 3.0 Vpp R peak ~3.15 V (top y={y_amp3})")
+    w3 = host.canvas()[16:128, 26:].copy()
     host.lib.shim_set_amp(1.0)
     host.pump()
     w1 = host.canvas()[16:128, 26:].copy()
-    c.ok(not np.array_equal(w1, w0), "AMP change repaints preview")
-    c.ok(peak_groups_follow(host), "AMP 1.0 reduces peak height")
-    peak_before_bias = min(wave_min_y_by_col(host.canvas()))
+    c.ok(not np.array_equal(w1, w3), "AMP change repaints preview")
+    c.ok(peak_groups_follow(host), "AMP 1.0 reduces peak height (peak y 45..75)")
+    y_amp1 = min(wave_min_y_by_col(host.canvas()))
+    c.ok(y_amp1 > y_amp3 + 20, f"lower AMP moves peak down ({y_amp3} -> {y_amp1})")
     host.lib.shim_set_bias(1.2)
     host.pump()
-    w2 = host.canvas()[16:128, 26:].copy()
-    c.ok(not np.array_equal(w2, w1), "BIAS change repaints preview")
-    c.ok(min(wave_min_y_by_col(host.canvas())) > peak_before_bias,
+    c.ok(min(wave_min_y_by_col(host.canvas())) > y_amp1,
          "lower BIAS moves preview downward (larger y)")
 
-    # hum: 50 Hz envelope visible, ignored when off
-    fresh(host, rhythm="normal", hr=75.0, amp=0.4, hum=0.0, bias=1.65)
-    px_no_hum = int(np.count_nonzero(host.canvas()[16:128, 26:] == WAVE))
-    host.lib.shim_set_hum(1.0)
-    host.pump()
-    px_hum = int(np.count_nonzero(host.canvas()[16:128, 26:] == WAVE))
-    c.ok(px_hum > 3 * px_no_hum, f"HUM 1.0 Vpp thickens 50 Hz envelope ({px_no_hum} -> {px_hum} px)")
+    # ---- real rail clipping: flat top/bottom at 0 / 3.3 V, badge consistent
+    fresh(host, rhythm="vt", hr=75.0, amp=3.0, hum=0.0, bias=2.5)
+    img = host.canvas()
+    top_px = int(np.count_nonzero(img[16, 26:240] == WAVE))
+    c.ok(host.clipping() == 1, "VT bias 2.5 amp 3.0 clip flag set")
+    c.ok(top_px >= 10, f"top rail clipped flat at 3.3 V ({top_px} px on y=16)")
+    c.ok(int(np.count_nonzero(img[127, 26:240] == WAVE)) == 0,
+         "no bottom clipping for high bias")
+    c.eq(host.peek_row(0), header_row(True, True), "header 削顶 with top clipping")
+    fresh(host, rhythm="normal", hr=75.0, amp=3.0, hum=0.0, bias=0.8)
+    img = host.canvas()
+    bot_px = int(np.count_nonzero(img[127, 26:240] == WAVE))
+    c.ok(host.clipping() == 1, "normal bias 0.8 amp 3.0 clip flag set")
+    c.ok(bot_px >= 100, f"bottom rail clipped flat at 0 V ({bot_px} px on y=127)")
+    c.ok(int(np.count_nonzero(img[16, 26:240] == WAVE)) == 0,
+         "no top clipping for low bias")
 
-    # rhythm change normal -> bigeminy via UI digit key
+    # ---- HUM > 0: fixed 18-cycle sine ripple, exact HUM Vpp, never a block
+    fresh(host, rhythm="normal", hr=75.0, amp=0.1, hum=0.0, bias=1.65)
+    px_no_hum = int(np.count_nonzero(host.canvas()[16:128, 26:] == WAVE))
+    host.lib.shim_set_hum(2.0)
+    host.pump()
+    img = host.canvas()
+    cs = wave_cols(img)
+    centers = [0.5 * (a + b) for a, b in cs]
+    base_y = baseline_y_for(*TPL_RANGE["normal"], 0.1, 1.65)
+    crests = [i for i in range(2, 212)
+              if centers[i] < centers[i - 1] and centers[i] <= centers[i + 1]
+              and centers[i] < base_y - 5.0]
+    c.eq(len(crests), 18, f"HUM 2.0 Vpp shows 18 ripple crests across the width: {len(crests)}")
+    if len(crests) >= 2:
+        gaps = np.diff(crests)
+        c.ok(int(gaps.min()) >= 10 and int(gaps.max()) <= 14,
+             f"ripple period ~12 px (gaps {gaps.tolist()[:6]}...)")
+    hum_px_per_v = 111.0 / 3.3
+    pp_px = max(centers) - min(centers)
+    c.ok(abs(pp_px - 2.0 * hum_px_per_v) <= 3.0,
+         f"HUM 2.0 Vpp ripple p-p {pp_px:.1f} px vs {2.0 * hum_px_per_v:.1f} px")
+    px_hum = int(np.count_nonzero(img[16:128, 26:] == WAVE))
+    c.ok(px_hum > px_no_hum and px_hum < 4000,
+         f"HUM ripple is a visible wave, not a solid block ({px_no_hum} -> {px_hum} px)")
+
+    fresh(host, rhythm="normal", hr=75.0, amp=3.0, hum=0.0, bias=1.65)
+    px_plain = int(np.count_nonzero(host.canvas()[16:128, 26:] == WAVE))
+    host.lib.shim_set_hum(0.5)
+    host.pump()
+    img = host.canvas()
+    px_r = int(np.count_nonzero(img[16:128, 26:] == WAVE))
+    c.ok(px_r > px_plain and px_r < 2500,
+         f"normal 3.0 Vpp + HUM 0.5 Vpp stays a thin wavy trace ({px_plain} -> {px_r} px)")
+
+    # HUM pushes a 3.0 Vpp beat over both rails: flat cap + 削顶 badge agree
+    fresh(host, rhythm="bigeminy", hr=75.0, amp=3.0, hum=0.5, bias=1.65, ci=400.0)
+    img = host.canvas()
+    top_r = int(np.count_nonzero(img[16, 26:240] == WAVE))
+    bot_r = int(np.count_nonzero(img[127, 26:240] == WAVE))
+    px_b = int(np.count_nonzero(img[16:128, 26:] == WAVE))
+    c.ok(host.clipping() == 1, "bigeminy 3.0 Vpp + HUM 0.5 Vpp clip flag set")
+    c.eq(host.peek_row(0), header_row(True, True), "header 削顶 with HUM rail clipping")
+    c.ok(top_r > 0 and bot_r > 0,
+         f"bigeminy + HUM 0.5 Vpp clips top and bottom rails flat (top {top_r}, bottom {bot_r} px)")
+    c.ok(px_b > 800 and px_b < 2500,
+         f"bigeminy + HUM stays a wavy trace, not a solid block ({px_b} px)")
+
+    # ---- fixed combination rhythms: one complete pattern cycle each
+    # bigeminy: N@50 ms, V@550 ms, pause to 2000 ms
+    fresh(host, rhythm="bigeminy", hr=75.0, amp=3.0, hum=0.0, bias=1.65, ci=400.0)
+    img = host.canvas()
+    groups = peak_groups(img, 75)
+    c.eq(len(groups), 2, f"bigeminy one N + one V cycle: {groups}")
+    if len(groups) == 2:
+        exn = expected_peak_x(50.0, 2000.0, TPL_PEAK_MS["normal"])
+        exv = expected_peak_x(550.0, 2000.0, TPL_PEAK_MS["pvc"])
+        c.ok(abs(groups[0][3] - exn) <= 3.0,
+             f"bigeminy N peak near x={exn:.1f} (got {groups[0][3]})")
+        c.ok(abs(groups[1][3] - exv) <= 3.0,
+             f"bigeminy V peak near x={exv:.1f} (got {groups[1][3]})")
+        c.ok(groups[0][2] >= 45, f"bigeminy N peak moderate height (y={groups[0][2]})")
+        c.ok(groups[1][2] < 30, f"bigeminy PVC tall (y={groups[1][2]})")
+        c.ok(groups[1][1] - groups[1][0] + 1 >= 5, "bigeminy PVC broad")
+    cs = wave_cols(img)
+    base_y = baseline_y_for(-1050, 2366, 3.0, 1.65)
+    c.ok(all(cs[rel] == (base_y, base_y) for rel in range(150, 214)),
+         f"bigeminy compensatory pause flat to right edge (y={base_y})")
+    big_ci400 = host.canvas()[16:128, 26:].copy()
+    host.lib.shim_set_ci(200.0)
+    host.pump()
+    c.ok(np.array_equal(host.canvas()[16:128, 26:], big_ci400),
+         "bigeminy schematic ignores CI (fixed one-cycle illustration)")
+
+    # trigeminy: N@50, N@850, V@1350 ms, pause to 2600 ms
+    fresh(host, rhythm="trigeminy", hr=75.0, amp=3.0, hum=0.0, bias=1.65, ci=400.0)
+    img = host.canvas()
+    groups = peak_groups(img, 75)
+    c.eq(len(groups), 3, f"trigeminy one N,N,V cycle: {groups}")
+    if len(groups) == 3:
+        for g, beat, tpl in zip(groups, (50.0, 850.0, 1350.0),
+                                ("normal", "normal", "pvc")):
+            ex = expected_peak_x(beat, 2600.0, TPL_PEAK_MS[tpl])
+            c.ok(abs(g[3] - ex) <= 3.0,
+                 f"trigeminy beat @{beat} ms near x={ex:.1f} (got {g[3]})")
+        c.ok(groups[0][2] >= 45 and groups[1][2] >= 45, "trigeminy two N peaks moderate")
+        c.ok(groups[2][2] < 30, f"trigeminy V tall (y={groups[2][2]})")
+    cs = wave_cols(img)
+    base_y = baseline_y_for(-1050, 2366, 3.0, 1.65)
+    c.ok(all(cs[rel] == (base_y, base_y) for rel in range(182, 214)),
+         f"trigeminy pause after V flat to right edge (y={base_y})")
+
+    # couplet: N@50, N@800, V@1250, V@1700 ms, pause to 3200 ms
+    fresh(host, rhythm="couplet", hr=75.0, amp=3.0, hum=0.0, bias=1.65, ci=400.0)
+    img = host.canvas()
+    groups = peak_groups(img, 75)
+    c.eq(len(groups), 4, f"couplet one N,N,V,V cycle: {groups}")
+    if len(groups) == 4:
+        for g, beat, tpl in zip(groups, (50.0, 800.0, 1250.0, 1700.0),
+                                ("normal", "normal", "pvc", "pvc")):
+            ex = expected_peak_x(beat, 3200.0, TPL_PEAK_MS[tpl])
+            c.ok(abs(g[3] - ex) <= 3.0,
+                 f"couplet beat @{beat} ms near x={ex:.1f} (got {g[3]})")
+        c.ok(groups[0][2] >= 45 and groups[1][2] >= 45, "couplet two N peaks moderate")
+        c.ok(groups[2][2] < 30 and groups[3][2] < 30, "couplet two V peaks tall")
+    cs = wave_cols(img)
+    base_y = baseline_y_for(-1050, 2366, 3.0, 1.65)
+    c.ok(all(cs[rel] == (base_y, base_y) for rel in range(175, 214)),
+         f"couplet pause after V,V flat to right edge (y={base_y})")
+
+    # afib: three N beats at clearly uneven spacing in a 2.4 s illustration
+    fresh(host, rhythm="afib", hr=75.0, amp=3.0, hum=0.0, bias=1.65)
+    img = host.canvas()
+    groups = peak_groups(img, 50)
+    c.eq(len(groups), 3, f"afib schematic shows 3 beats: {groups}")
+    if len(groups) == 3:
+        for g, beat in zip(groups, (50.0, 550.0, 1450.0)):
+            ex = expected_peak_x(beat, 2400.0, TPL_PEAK_MS["normal"])
+            c.ok(abs(g[3] - ex) <= 3.0,
+                 f"afib beat @{beat} ms near x={ex:.1f} (got {g[3]})")
+        gaps = [groups[1][3] - groups[0][3], groups[2][3] - groups[1][3]]
+        want_gaps = [500.0 / 2400.0 * 214.0, 900.0 / 2400.0 * 214.0]
+        for i in range(2):
+            c.ok(abs(gaps[i] - want_gaps[i]) <= 4.0,
+                 f"afib R-R gap {i} ~{want_gaps[i]:.1f} cols (got {gaps[i]:.1f})")
+        c.ok(max(gaps) - min(gaps) > 15.0,
+             f"afib R-R visibly irregular (gaps {gaps})")
+
+    # ---- custom sequence: one complete cycle; single slot = one stretched beat
+    fresh(host, rhythm="custom", hr=75.0, amp=3.0, hum=0.0, bias=1.65)
+    img = host.canvas()
+    c.eq(host.peek_cells(13)[26:30], TAG_CELLS, "custom default row13 示意")
+    groups = peak_groups(img, 75)
+    c.eq(len(groups), 4, f"custom default one complete 4-slot cycle: {groups}")
+    if len(groups) == 4:
+        for g, beat, tpl in zip(groups, (0.0, 800.0, 1600.0, 2000.0),
+                                ("normal", "normal", "pvc", "normal")):
+            ex = expected_peak_x(beat, 3250.0, TPL_PEAK_MS[tpl])
+            c.ok(abs(g[3] - ex) <= 3.0,
+                 f"custom slot peak @{beat} ms near x={ex:.1f} (got {g[3]})")
+        pvc = groups[2]
+        c.ok(pvc[2] < 30, f"custom PVC slot tall (y={pvc[2]})")
+        c.ok(pvc[1] - pvc[0] + 1 >= 5, "custom PVC slot broad")
+        for idx in (0, 1, 3):
+            c.ok(groups[idx][2] > 45 and groups[idx][1] - groups[idx][0] + 1 <= 4,
+                 f"custom normal slot {idx + 1} narrow/moderate ({groups[idx]})")
+
+    # multi-slot custom: real relative spacing, one cycle window = sum of slots
+    fresh(host, rhythm="custom", hr=75.0, amp=3.0, hum=0.0, bias=1.65)
+    host.set_seq([("N", 600), ("V", 700), ("L", 900)])
+    host.pump()
+    groups = peak_groups(host.canvas(), 75)
+    c.eq(len(groups), 3, f"custom N600,V700,L900 one 2200 ms cycle: {groups}")
+    if len(groups) == 3:
+        for g, beat, tpl in zip(groups, (0.0, 600.0, 1300.0),
+                                ("normal", "pvc", "lbbb")):
+            ex = expected_peak_x(beat, 2200.0, TPL_PEAK_MS[tpl])
+            c.ok(abs(g[3] - ex) <= 3.0,
+                 f"custom spacing beat @{beat} ms near x={ex:.1f} (got {g[3]})")
+        c.ok(groups[1][2] < 30, "custom spacing V slot tall")
+
+    # single-slot custom sequence: stretched exactly like a single-beat rhythm
+    fresh(host, rhythm="normal", hr=75.0, amp=3.0, hum=0.0, bias=1.65)
+    normal_wave = host.canvas()[16:128, :].copy()
+    fresh(host, rhythm="vt", hr=75.0, amp=3.0, hum=0.0, bias=1.65)
+    vt_wave = host.canvas()[16:128, :].copy()
+    fresh(host, rhythm="custom", hr=75.0, amp=3.0, hum=0.0, bias=1.65)
+    host.set_seq([("N", 800)])
+    host.pump()
+    c.eq(len(peak_groups(host.canvas(), 50)), 1, "single-slot custom N shows one stretched beat")
+    c.ok(np.array_equal(host.canvas()[16:128, :], normal_wave),
+         "single-slot custom N stretched exactly like normal rhythm")
+    host.set_seq([("V", 300)])
+    host.pump()
+    c.ok(np.array_equal(host.canvas()[16:128, :], vt_wave),
+         "single-slot custom V stretched exactly like VT rhythm")
+
+    # sequence change repaints and keeps the one-cycle real spacing
+    fresh(host, rhythm="custom", hr=75.0, amp=3.0, hum=0.0, bias=1.65)
+    custom_w0 = host.canvas()[16:128, 26:].copy()
+    host.set_seq([("N", 800), ("V", 400)])
+    host.pump()
+    img = host.canvas()
+    c.ok(not np.array_equal(img[16:128, 26:], custom_w0), "custom sequence change repaints preview")
+    c.eq(host.peek_cells(13)[26:30], TAG_CELLS, "custom row13 tag after sequence edit")
+    groups = peak_groups(img, 75)
+    c.eq(len(groups), 2, f"custom N800,V400 window 1200 ms shows N and V: {groups}")
+    if len(groups) == 2:
+        exn = expected_peak_x(0.0, 1200.0, TPL_PEAK_MS["normal"])
+        exv = expected_peak_x(800.0, 1200.0, TPL_PEAK_MS["pvc"])
+        c.ok(abs(groups[0][3] - exn) <= 3.0,
+             f"custom N800 beat near x={exn:.1f} (got {groups[0][3]})")
+        c.ok(abs(groups[1][3] - exv) <= 4.0,
+             f"custom V400 beat near x={exv:.1f} (got {groups[1][3]})")
+        c.ok(groups[1][2] < 30 and groups[1][1] - groups[1][0] + 1 >= 5,
+             "custom V beat tall/broad")
+
+    # rhythm change normal -> bigeminy via UI digit key repaints
     fresh(host)
     normal_wave = host.canvas()[16:128, 26:].copy()
     host.tap(2)                    # rhythm 2 bigeminy
     c.eq(host.lib.shim_get_rhythm(), 1, "KEY2 selects bigeminy")
-    c.eq(host.peek_row(13), row13_text_for(host, S_HINT_RHYTHM), "bigeminy row13 2.4s")
+    c.eq(host.peek_row(13), row13_text_for(S_HINT_RHYTHM), "bigeminy row13 tag")
     c.ok(not np.array_equal(host.canvas()[16:128, 26:], normal_wave), "rhythm change repaints preview")
-
-    # CI change on bigeminy moves PVC beat
-    fresh(host, rhythm="bigeminy", hr=75.0, ci=400.0)
-    g400 = [g for g in peak_groups(host.canvas(), 75) if g[2] < 30]
-    c.eq(len(g400), 2, "bigeminy ci400: two PVC peaks visible")
-    host.lib.shim_set_ci(200.0)
-    host.pump()
-    g200 = [g for g in peak_groups(host.canvas(), 75) if g[2] < 30]
-    c.eq(len(g200), 2, "bigeminy ci200: two PVC peaks visible")
-    c.ok(g200[0][3] < g400[0][3] - 10,
-         f"CI 400->200 moves PVC earlier ({g400[0][3]} -> {g200[0][3]})")
-    c.eq(host.peek_row(13), row13_text_for(host, S_HINT_RHYTHM),
-         "CI change keeps 2.4s window")
-
-    # custom sequence change repaints and updates window label
-    fresh(host, rhythm="custom")
-    custom_w0 = host.canvas()[16:128, 26:].copy()
-    host.set_seq([("N", 800), ("V", 400)])
-    host.pump()
-    c.ok(not np.array_equal(host.canvas()[16:128, 26:], custom_w0), "custom sequence change repaints preview")
-    c.ok(host.peek_row(13).endswith("2.4s"), f"custom N800,V400 -> 2*1200 = 2.4s: {host.peek_row(13)!r}")
 
     # ---- OUT OFF: flat horizontal line at current bias, hum/ecg ignored
     for bias, want_y in ((0.5, 110), (1.65, 72), (3.0, 26)):
@@ -2213,6 +2410,7 @@ def check_static_preview(host):
         all_cols = all(np.any(wave[:, rel] == WAVE) for rel in range(214))
         c.ok(all_cols, f"OUT OFF bias {bias}: line spans every column x=26..239")
         c.ok(int(np.count_nonzero(wave == GRID)) > 800, f"OUT OFF bias {bias}: grid still visible")
+        c.eq(host.peek_row(13), row13_text_for(S_HINT_RHYTHM), f"OUT OFF bias {bias}: row13 示意")
         c.eq(hb_pixel(img), HB_OFF, f"OUT OFF bias {bias}: heartbeat dark red")
         c.eq(host.peek_row(0), header_row(False, True), f"OUT OFF bias {bias}: header 输出:关 + 削顶 (amp3+hum1)")
         c.eq(host.seg_value(), SEG_BLANK, f"OUT OFF bias {bias}: 7-seg blank")
@@ -2226,70 +2424,8 @@ def check_static_preview(host):
     host.pump()
     on_img = host.canvas()
     c.ok(not np.array_equal(on_img[16:128, 26:], flat), "RUN 0->1 repaints preview")
-    c.ok(int(np.count_nonzero(on_img[16:128, 26:] == WAVE)) > 500, "RUN 1 restores ECG trace")
+    c.ok(int(np.count_nonzero(on_img[16:128, 26:] == WAVE)) > 300, "RUN 1 restores ECG trace")
     c.eq(hb_pixel(on_img), ON, "RUN 1 heartbeat bright")
-
-    # ---- CUSTOM default sequence: all 4 slots visible, slot 3 PVC broad
-    fresh(host, rhythm="custom", hr=75.0, amp=3.0, hum=0.0, bias=1.65)
-    img = host.canvas()
-    c.ok(host.peek_row(13).endswith("3.3s"), "custom default row13 shows 3.3s")
-    groups = peak_groups(img, 80)
-    c.eq(len(groups), 4, f"custom default shows all 4 beats/slots: {groups}")
-    for gi, beat in enumerate((0.0, 800.0, 1600.0, 2000.0)):
-        ex = expected_peak_x(beat, 3250)
-        c.ok(abs(groups[gi][3] - ex) <= 3,
-             f"custom slot {gi + 1} peak near x={ex:.1f} (got {groups[gi][3]})")
-    pvc = groups[2]
-    c.ok(pvc[2] < 30, f"custom slot 3 PVC peak tall (y={pvc[2]})")
-    c.ok(pvc[1] - pvc[0] + 1 >= 5, f"custom slot 3 PVC waveform broad ({pvc[1] - pvc[0] + 1} cols)")
-    for idx in (0, 1, 3):
-        c.ok(groups[idx][2] > 50 and groups[idx][1] - groups[idx][0] + 1 <= 3,
-             f"custom normal slot {idx + 1} narrow/taller baseline (group {groups[idx]})")
-    c.ok(groups[3][3] > 170 and groups[3][3] < 239,
-         "custom last slot (beat 4) visible before right edge, sequence not truncated")
-
-    # custom single slot: short sequence uses 2*sum window showing 2 beats
-    fresh(host, rhythm="custom")
-    host.set_seq([("N", 800)])
-    host.pump()
-    c.eq(engine_twin_ms(host), 1600, "single-slot custom T_win 1600 ms")
-    c.ok(host.peek_row(13).endswith("1.6s"), "single-slot custom row13 1.6s")
-    groups = peak_groups(host.canvas(), 50)
-    c.eq(len(groups), 2, f"single-slot custom 1.6s shows 2 beats: {groups}")
-
-    # ---- bigeminy: complete N-V cycle (N@0, V@CI, N@2RR, V@2RR+CI)
-    fresh(host, rhythm="bigeminy", hr=75.0, amp=3.0, hum=0.0, bias=1.65, ci=400.0)
-    groups = peak_groups(host.canvas(), 75)
-    c.eq(len(groups), 4, f"bigeminy 2.4s shows N,V,N,V: {groups}")
-    vg = [g for g in groups if g[2] < 30]
-    ng = [g for g in groups if g[2] >= 45]
-    c.eq(len(vg), 2, f"bigeminy two PVC peaks: {vg}")
-    c.eq(len(ng), 2, f"bigeminy two normal peaks: {ng}")
-    for g, beat in zip(vg, (400.0, 2000.0)):
-        ex = expected_peak_x(beat, 2400)
-        c.ok(abs(g[3] - ex) <= 3, f"bigeminy PVC beat at {beat} ms near x={ex:.1f} (got {g[3]})")
-        c.ok(g[1] - g[0] + 1 >= 5, f"bigeminy PVC broad ({g[1] - g[0] + 1} cols)")
-    for g, beat in zip(ng, (0.0, 1600.0)):
-        ex = expected_peak_x(beat, 2400)
-        c.ok(abs(g[3] - ex) <= 3, f"bigeminy normal beat at {beat} ms near x={ex:.1f} (got {g[3]})")
-
-    # ---- AFIB: real irregular R-R sequence scaled to HR, visibly uneven gaps
-    fresh(host, rhythm="afib", hr=75.0, amp=3.0, hum=0.0, bias=1.65)
-    c.ok(host.peek_row(13).endswith("3.2s"), "afib row13 shows 3.2s")
-    groups = peak_groups(host.canvas(), 50)
-    c.ok(len(groups) >= 4, f"afib 3.2s shows >=4 beats: {groups}")
-    scale = 800.0 / 616.0
-    rr = [422.0 * scale, 758.0 * scale, 594.0 * scale]
-    beat_t = [0.0, rr[0], rr[0] + rr[1], rr[0] + rr[1] + rr[2]]
-    for i, bt in enumerate(beat_t):
-        ex = expected_peak_x(bt, 3200)
-        c.ok(abs(groups[i][3] - ex) <= 3, f"afib beat {i} near x={ex:.1f} (got {groups[i][3]})")
-    gaps = [groups[i + 1][3] - groups[i][3] for i in range(3)]
-    want_gaps = [r / 3200.0 * 214.0 for r in rr]
-    for i in range(3):
-        c.ok(abs(gaps[i] - want_gaps[i]) <= 4,
-             f"afib R-R gap {i} ~{want_gaps[i]:.1f} cols (got {gaps[i]:.1f})")
-    c.ok(max(gaps) - min(gaps) > 15, f"afib R-R visibly irregular (gaps {gaps})")
 
     # ---- heartbeat: 6x6 dot blinks at effective HR while running
     fresh(host)
@@ -2341,11 +2477,11 @@ def check_static_preview(host):
     host.pump()
     c.eq(hb_pixel(host.canvas()), ON, "heartbeat returns bright after output on at t=1600 ms (phase 0)")
 
-    return c.result("adaptive T_win for all rhythms/HR; real template waveform peaks (normal 3 beats, "
-                    "bigeminy N-V cycle, afib irregular RR, custom full 4 slots incl. broad PVC); "
-                    "AMP/BIAS/HUM/CI/rhythm/custom changes repaint; OUT OFF flat bias line; "
-                    "heartbeat 6x6 blinks by effective HR (75/120/custom mean 74) and off state")
-
+    return c.result("one-cycle schematic decoupled from HR (identical at 15/75/300 bpm); row13 示意 tag; "
+                    "single-beat templates stretched over 90 % width; bigeminy/trigeminy/couplet/afib fixed "
+                    "cycles with pauses and irregular gaps; custom single/multi-slot real spacing; "
+                    "AMP/BIAS real voltage scaling, flat rail clipping with 削顶 badge; "
+                    "HUM fixed 18-cycle ripple with exact Vpp; OUT OFF bias line; heartbeat blink")
 
 def peak_groups_follow(host) -> bool:
     img = host.canvas()
@@ -2458,31 +2594,37 @@ def check_snapshots(host):
     c.eq(host.peek_row(10), param_row(S_LBL_AMP, "3.00 Vpp"), "main_normal row10 AMP")
     c.eq(host.peek_row(11), param_row(S_LBL_BIAS, "1.65 V"), "main_normal row11 BIAS")
     c.eq(host.peek_row(12), param_row(S_LBL_HUM, "0.00 Vpp"), "main_normal row12 HUM")
-    c.eq(host.peek_row(13), row13_text_for(host, S_HINT_RHYTHM), "main_normal row13 hint")
-    c.ok(host.peek_row(13).endswith("2.4s"), "main_normal row13 shows 2.4s window")
+    c.eq(host.peek_row(13), row13_text_for(S_HINT_RHYTHM), "main_normal row13 hint")
+    c.eq(host.peek_cells(13)[26:30], TAG_CELLS, "main_normal row13 shows 示意 tag")
     c.eq(host.peek_row(14), line_row(S_FOOTER), "main_normal row14 footer")
     c.eq(host.seg_value(), 75, "main_normal 7-seg 75")
     c.eq(colors_in(band(img, 8)), {SEL_BG, SEL_FG}, "main_normal row8 white selected")
     c.eq(colors_in(band(img, 0)), {HDR_BG, TEXT, ON}, "main_normal header colours")
     c.eq(hb_pixel(img), ON, "main_normal heartbeat bright at t=0")
     c.eq(int(np.count_nonzero(img == CLIP_BG)), 0, "main_normal: no clip chip")
-    c.ok(int(np.count_nonzero(img[16:128, 26:] == WAVE)) > 400,
-         f"main_normal: green trace ({int(np.count_nonzero(img[16:128, 26:] == WAVE))} px)")
-    c.eq(len(peak_groups(img, 50)), 3, "main_normal: 3 complete beats in 2.4s preview")
+    normal_px = int(np.count_nonzero(img[16:128, 26:] == WAVE))
+    c.ok(300 < normal_px < 1500, f"main_normal: thin green trace ({normal_px} px)")
+    ngroups = peak_groups(img, 50)
+    c.eq(len(ngroups), 1, f"main_normal: one stretched beat in the schematic: {ngroups}")
+    if ngroups:
+        ex = expected_peak_x(SINGLE_BEAT_MS, SINGLE_SPAN_MS, TPL_PEAK_MS["normal"])
+        c.ok(abs(ngroups[0][3] - ex) <= 3.0,
+             f"main_normal: R peak near x={ex:.1f} (got {ngroups[0][3]})")
 
     # ---- main_input_hr.png
     img = render_main_input_hr(host, SNAP_DIR / "main_input_hr.png")
     main_common(img, "main_input_hr", 9, run=True, clip=False, sel_white_min=1500)
     c.eq(host.state(), {"page": "main", "sel": 1, "editing": 1}, "main_input_hr state editing")
     c.eq(host.peek_row(9), edit_row(S_LBL_HR, "120", S_UNIT_BPM), "main_input_hr row9 120_ 次/分")
-    c.eq(host.peek_row(13), row13_text_for(host, S_INPUT_HINT + " 30-200"), "main_input_hr editing hint")
+    c.eq(host.peek_row(13), row13_text_for(S_INPUT_HINT + " 15-300"), "main_input_hr editing hint")
+    c.eq(host.peek_cells(13)[26:30], TAG_CELLS, "main_input_hr row13 示意 tag")
     row9 = band(img, 9)
     c.ok(int(np.count_nonzero(row9 == INPUT_BG)) > 400, "main_input_hr: amber input box in HR row")
     c.ok(int(np.count_nonzero(row9 == INPUT_FG)) > 30, "main_input_hr: black text in amber box")
     c.eq(colors_in(row9), {SEL_BG, SEL_FG, INPUT_BG, INPUT_FG}, "main_input_hr: row9 colours")
     c.eq(colors_in(band(img, 0)), {HDR_BG, TEXT, ON}, "main_input_hr header colours")
     c.eq(colors_in(band(img, 8)), {BG, LABEL, TEXT}, "main_input_hr row8 unselected normal")
-    c.ok(int(np.count_nonzero(img[16:128, 26:] == WAVE)) > 400, "main_input_hr: green trace")
+    c.ok(int(np.count_nonzero(img[16:128, 26:] == WAVE)) > 300, "main_input_hr: green trace")
 
     # ---- main_custom_clip.png (custom full 3.25 s sequence + hum clip)
     img = render_main_custom_clip(host, SNAP_DIR / "main_custom_clip.png")
@@ -2495,8 +2637,8 @@ def check_snapshots(host):
     c.eq(host.peek_row(10), param_row(S_LBL_AMP, "3.00 Vpp"), "main_custom_clip row10 AMP")
     c.eq(host.peek_row(11), param_row(S_LBL_BIAS, "1.65 V"), "main_custom_clip row11 BIAS")
     c.eq(host.peek_row(12), param_row(S_LBL_HUM, "0.50 Vpp"), "main_custom_clip row12 HUM")
-    c.eq(host.peek_row(13), row13_text_for(host, S_HINT_RHYTHM), "main_custom_clip row13 hint")
-    c.ok(host.peek_row(13).endswith("3.3s"), "main_custom_clip row13 shows 3.3s full sequence window")
+    c.eq(host.peek_row(13), row13_text_for(S_HINT_RHYTHM), "main_custom_clip row13 hint")
+    c.eq(host.peek_cells(13)[26:30], TAG_CELLS, "main_custom_clip row13 示意 tag")
     c.eq(host.seg_value(), 74, "main_custom_clip 7-seg 74")
     chip = img[0:16, 208:240]
     c.eq(colors_in(chip), {CLIP_BG, CLIP_FG}, "main_custom_clip: clip chip colours")
@@ -2506,10 +2648,17 @@ def check_snapshots(host):
          "main_custom_clip: chip clear of 输出 cols 17..23")
     c.eq(colors_in(img[0:16, 136:192]), {HDR_BG, ON}, "main_custom_clip: output region intact")
     c.eq(colors_in(band(img, 8)), {SEL_BG, SEL_FG}, "main_custom_clip: row8 white selected")
-    c.ok(int(np.count_nonzero(img[16:128, 26:] == WAVE)) > 400, "main_custom_clip: green trace")
-    c.eq(len(peak_groups(img, 70)), 4, "main_custom_clip: all 4 custom slots visible")
-    c.ok(any(g[2] <= 18 for g in peak_groups(img, 70)),
-         "main_custom_clip: clipped PVC slot reaches the top rail")
+    custom_px = int(np.count_nonzero(img[16:128, 26:] == WAVE))
+    c.ok(800 < custom_px < 2500,
+         f"main_custom_clip: HUM is a clear wavy ripple, not a solid block ({custom_px} px)")
+    cgroups = peak_groups(img, 72)
+    c.eq(len(cgroups), 4, f"main_custom_clip: all 4 custom slots visible: {cgroups}")
+    c.ok(any(g[2] == 16 for g in cgroups),
+         "main_custom_clip: clipped PVC slot reaches the top rail flat")
+    c.ok(any(g[2] >= 45 for g in cgroups), "main_custom_clip: normal slots moderate height")
+    c.ok(int(np.count_nonzero(img[16, 26:240] == WAVE)) > 0 and
+         int(np.count_nonzero(img[127, 26:240] == WAVE)) > 0,
+         "main_custom_clip: flat caps on both rails agree with 削顶 badge")
 
     # ---- main_off.png (flat bias line at 1.65 V, heartbeat dark red)
     img = render_main_off(host, SNAP_DIR / "main_off.png")
@@ -2518,7 +2667,8 @@ def check_snapshots(host):
     c.eq(host.peek_row(0), header_row(False, False), "main_off header 输出:关")
     c.eq(host.peek_row(8), rhythm_row(0), "main_off row8 normal rhythm still shown")
     c.eq(host.peek_row(9), param_row(S_LBL_HR, "75 次/分"), "main_off row9 HR")
-    c.eq(host.peek_row(13), row13_text_for(host, S_HINT_RHYTHM), "main_off row13 hint")
+    c.eq(host.peek_row(13), row13_text_for(S_HINT_RHYTHM), "main_off row13 hint")
+    c.eq(host.peek_cells(13)[26:30], TAG_CELLS, "main_off row13 示意 tag")
     c.eq(host.seg_value(), SEG_BLANK, "main_off: 7-seg blank")
     c.eq(colors_in(band(img, 0)), {HDR_BG, TEXT, OFF, HB_OFF}, "main_off header colours incl. dark-red heartbeat")
     c.eq(hb_pixel(img), HB_OFF, "main_off: heartbeat dark red")
@@ -2538,14 +2688,20 @@ def check_snapshots(host):
     c.eq(host.state(), {"page": "main", "sel": 0, "editing": 0}, "main_bigeminy state")
     c.eq(host.peek_row(0), header_row(True, False), "main_bigeminy header text")
     c.eq(host.peek_row(8), rhythm_row(1), "main_bigeminy row8 2 室早二联律")
-    c.eq(host.peek_row(13), row13_text_for(host, S_HINT_RHYTHM), "main_bigeminy row13 hint")
-    c.ok(host.peek_row(13).endswith("2.4s"), "main_bigeminy row13 shows 2.4s window")
+    c.eq(host.peek_row(13), row13_text_for(S_HINT_RHYTHM), "main_bigeminy row13 hint")
+    c.eq(host.peek_cells(13)[26:30], TAG_CELLS, "main_bigeminy row13 示意 tag")
     c.eq(colors_in(band(img, 0)), {HDR_BG, TEXT, ON}, "main_bigeminy header colours")
-    c.ok(int(np.count_nonzero(img[16:128, 26:] == WAVE)) > 400,
+    c.ok(int(np.count_nonzero(img[16:128, 26:] == WAVE)) > 300,
          f"main_bigeminy: green trace ({int(np.count_nonzero(img[16:128, 26:] == WAVE))} px)")
     bgroups = peak_groups(img, 75)
-    c.eq(len(bgroups), 4, f"main_bigeminy: N,V,N,V peaks visible {bgroups}")
-    c.eq(len([g for g in bgroups if g[2] < 30]), 2, "main_bigeminy: two tall PVC peaks")
+    c.eq(len(bgroups), 2, f"main_bigeminy: one N + one V peak for one cycle: {bgroups}")
+    if len(bgroups) == 2:
+        c.eq(len([g for g in bgroups if g[2] < 30]), 1, "main_bigeminy: one tall PVC peak")
+        c.ok(abs(bgroups[0][3] - expected_peak_x(50.0, 2000.0, TPL_PEAK_MS["normal"])) <= 3.0,
+             f"main_bigeminy: N peak near x=65.5 (got {bgroups[0][3]})")
+        c.ok(abs(bgroups[1][3] - expected_peak_x(550.0, 2000.0, TPL_PEAK_MS["pvc"])) <= 3.0,
+             f"main_bigeminy: V peak near x=119.3 (got {bgroups[1][3]})")
+        c.ok(bgroups[1][1] - bgroups[1][0] + 1 >= 5, "main_bigeminy: PVC broad")
 
     # ---- help_keypad.png
     img = render_help_keypad(host, SNAP_DIR / "help_keypad.png")
@@ -2656,7 +2812,7 @@ CHECKS = [
     ("8 clip/header/7-seg/USB sync", check_clip_header_seg_usb),
     ("9 protocol hooks KEY / UI", check_protocol),
     ("10 draw budget and redraw discipline", check_redraw_budget),
-    ("11 static preview, adaptive window, heartbeat", check_static_preview),
+    ("11 static preview, one-cycle schematic, heartbeat", check_static_preview),
     ("12 snapshots", check_snapshots),
     ("13 font/string hygiene", check_font_hygiene),
 ]

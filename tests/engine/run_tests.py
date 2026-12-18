@@ -64,7 +64,7 @@ def clipped(codes):
 # 1. Heart-rate accuracy
 # ===========================================================================
 def check_hr_accuracy(host):
-    hr_grid = [30, 45, 60, 75, 100, 120, 150, 180, 200]
+    hr_grid = [15, 20, 30, 45, 60, 75, 100, 120, 150, 180, 200, 240, 300]
     failures = []
     worst = {}
     measured = {}
@@ -75,7 +75,15 @@ def check_hr_accuracy(host):
         measured[rhythm] = {}
         for hr in hr_grid:
             host.configure(rhythm=rhythm, hr=hr, amp=3.0, hum=0.0, ci=400.0)
-            codes = host.render(120000)             # 60 s at 2 kSa/s
+            # 60 s at 2 kSa/s (15 beats at 15 bpm).  AFib replays the recorded
+            # 32-beat RR sequence, so at low rates a 60 s window only covers
+            # part of that sequence and its partial mean is not the nominal
+            # rate; render enough beats to average over several full RR cycles.
+            n_samples = 120000
+            if rhythm == "afib":
+                n_samples = max(n_samples,
+                                int(60000.0 / hr * 2.0 * 70.0))  # ~70 beats
+            codes = host.render(n_samples)
             starts, types, rhos = dsp.detect_beats(codes, names)
             want = expected_types(cycle, len(types))
             tol = 5.0 if rhythm == "afib" else 3.0
@@ -90,13 +98,16 @@ def check_hr_accuracy(host):
             if abs(dev) > tol:
                 failures.append(f"{rhythm}@{hr}: measured {mhr:.2f} bpm dev {dev:+.2f}% tol {tol}%")
         worst[rhythm] = worst_abs
-    ok = not failures and cases == 72
+    ok = not failures and cases == 104
     worst_txt = " ".join(f"{r}:{worst[r]:.2f}%" for r in BUILTIN)
     examples = (f"normal 75->{measured.get('normal', {}).get(75, float('nan')):.2f}, "
+                f"normal 15->{measured.get('normal', {}).get(15, float('nan')):.2f}, "
+                f"normal 300->{measured.get('normal', {}).get(300, float('nan')):.2f}, "
                 f"bigeminy 60->{measured.get('bigeminy', {}).get(60, float('nan')):.2f}, "
                 f"couplet 30->{measured.get('couplet', {}).get(30, float('nan')):.2f}, "
                 f"vt 120->{measured.get('vt', {}).get(120, float('nan')):.2f}, "
                 f"afib 45->{measured.get('afib', {}).get(45, float('nan')):.2f}, "
+                f"afib 300->{measured.get('afib', {}).get(300, float('nan')):.2f}, "
                 f"rbbb 180->{measured.get('rbbb', {}).get(180, float('nan')):.2f} bpm")
     msg = (f"{cases - len(failures)}/{cases} rhythm x HR cases within tolerance "
            f"(afib +-5%, others +-3%); max |error| {worst_txt}; measured {examples}")
@@ -170,13 +181,14 @@ def check_clipping(host):
     high_total_samples = 0
     high_total_clipped = 0
     high_events = []
+    high_cases = 0
     per_rhythm = {}
     for rhythm in BUILTIN:
         high_clip_samples = 0
         high_case_clipped = 0
         worst_frac = 0.0
         worst_hr = 0
-        for hr in range(30, 201):
+        for hr in range(15, 301):
             host.configure(rhythm=rhythm, hr=float(hr), amp=3.0, hum=0.0, ci=400.0)
             codes = host.render(120000)
             c0 = int(np.sum(codes == 0))
@@ -187,6 +199,7 @@ def check_clipping(host):
                 if c0 or c1:
                     failures.append(f"{rhythm}@{hr}: code0={c0} code4095={c1}")
             else:
+                high_cases += 1
                 high_total_samples += len(codes)
                 high_total_clipped += c0 + c1
                 high_clip_samples += c0 + c1
@@ -198,12 +211,13 @@ def check_clipping(host):
                     high_events.append(f"{rhythm}@{hr}:{c0}low/{c1}high")
         per_rhythm[rhythm] = (high_case_clipped, high_clip_samples, worst_hr, worst_frac)
     ok = not failures and low_clipped == 0
-    detail = "; ".join(f"{r}: {n}/100 settings, {s} samples, worst {hr} bpm {f * 100:.2f}%"
+    per_high = high_cases // len(BUILTIN) if BUILTIN else 0
+    detail = "; ".join(f"{r}: {n}/{per_high} settings, {s} samples, worst {hr} bpm {f * 100:.2f}%"
                        for r, (n, s, hr, f) in per_rhythm.items() if n)
     if not detail:
         detail = "none"
-    msg = (f"HR 30..100 (all {low_cases} rhythm x rate cases, 60 s each): {low_clipped} clipped samples "
-           f"(require 0); above 100 bpm: {len(high_events)}/800 settings clip, "
+    msg = (f"HR 15..100 (all {low_cases} rhythm x rate cases, 60 s each): {low_clipped} clipped samples "
+           f"(require 0); above 100 bpm: {len(high_events)}/{high_cases} settings clip, "
            f"{high_total_clipped}/{high_total_samples} samples = {100.0 * high_total_clipped / high_total_samples:.4f}%; "
            f"{detail}")
     if failures:
@@ -701,6 +715,20 @@ def check_protocol(host):
     ok(cmd("SET BIAS").startswith("ERR"), "SET BIAS without value ERR")
     eq(cmd("SET BIAS 1.0 extra"), status_reply(bias="1.00"), "SET BIAS ignores trailing word (old tokenizer style)")
     eq(cmd("SET BIAS 1.65"), status_reply(), "SET BIAS back")
+
+    # ---- SET HR: 15..300 bpm clamping ---------------------------------------
+    fresh()
+    eq(cmd("SET HR 10"), status_reply(hr="15.0"), "SET HR 10 clamps to 15.0")
+    ok(abs(host.lib.shim_get_hr() - 15.0) < 1e-5, "hr getter 15.0 after SET HR 10")
+    eq(cmd("SET HR 0"), status_reply(hr="15.0"), "SET HR 0 clamps to 15.0")
+    eq(cmd("SET HR -5"), status_reply(hr="15.0"), "SET HR -5 clamps to 15.0")
+    eq(cmd("SET HR 350"), status_reply(hr="300.0"), "SET HR 350 clamps to 300.0")
+    ok(abs(host.lib.shim_get_hr() - 300.0) < 1e-5, "hr getter 300.0 after SET HR 350")
+    eq(cmd("SET HR 15"), status_reply(hr="15.0"), "SET HR 15 lower boundary")
+    eq(cmd("SET HR 300"), status_reply(hr="300.0"), "SET HR 300 upper boundary")
+    eq(cmd("SET HR 75"), status_reply(hr="75.0"), "SET HR restore 75")
+    eq(cmd("SET HR abc"), "ERR bad number", "SET HR bad number")
+    eq(cmd("GET"), status_reply(), "GET unchanged after bad HR")
 
     # ---- SET CI -------------------------------------------------------------
     fresh()

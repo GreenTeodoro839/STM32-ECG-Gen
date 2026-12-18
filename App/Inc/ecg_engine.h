@@ -64,8 +64,8 @@ extern "C" {
 #define ECG_AMP_MIN_VPP      0.1f
 #define ECG_AMP_MAX_VPP      3.3f    /* maximum symmetric swing (Vpp)     */
 #define ECG_AMP_DEFAULT_VPP  3.0f    /* power-on default                  */
-#define ECG_HR_MIN_BPM       30.0f
-#define ECG_HR_MAX_BPM       200.0f
+#define ECG_HR_MIN_BPM       15.0f
+#define ECG_HR_MAX_BPM       300.0f
 #define ECG_HR_DEFAULT_BPM   75.0f   /* power-on default                  */
 #define ECG_HUM_MIN_VPP      0.0f    /* 50 Hz interference off            */
 #define ECG_HUM_MAX_VPP      3.3f

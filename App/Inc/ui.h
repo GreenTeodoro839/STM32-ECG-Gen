@@ -13,9 +13,10 @@
  *              waveform area)
  *     header    title, heartbeat dot (blinks at the effective HR while
  *               output is on), output ON/OFF, rail-clip marker
- *     waveform  static complete-cycle preview (adaptive time window showing
- *               at least one full rhythm pattern; real templates and current
- *               amp/bias/hum/CI/sequence settings; flat bias line when
+ *     waveform  static benchtop-style one-cycle schematic (one stretched beat
+ *               or one fixed pattern/custom-sequence cycle, independent of
+ *               HR; real templates and current amp/bias/hum/sequence
+ *               settings; fixed 18-cycle HUM ripple; flat bias line when
  *               output is off); painted once, no periodic SPI traffic
  *     5 parameter rows (sel 0..4): RHYTHM, HR, AMP, BIAS, HUM
  *     4 / 8     previous / next row (auto-repeat: 400 ms, then every 100 ms)

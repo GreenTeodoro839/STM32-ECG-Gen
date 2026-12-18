@@ -3,6 +3,7 @@
   "UI_STR_OUT_ON": "输出:开",
   "UI_STR_OUT_OFF": "输出:关",
   "UI_STR_CLIP": "削顶",
+  "UI_STR_PREVIEW_TAG": "示意",
   "UI_STR_LABEL_RHYTHM": "心电节律",
   "UI_STR_LABEL_HR": "心率",
   "UI_STR_LABEL_AMP": "波形幅度",

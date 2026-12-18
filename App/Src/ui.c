@@ -20,16 +20,23 @@
  * Board_Glyph16() call (256 px).
  *
  * Rows 1..7 (y 16..127) are the waveform area.  x=0..25 is a fixed voltage
- * scale column; x=26..239 is a static, complete-cycle preview of the current
- * signal (like a benchtop function generator): an adaptive time window shows
- * at least one full rhythm pattern, the waveform is evaluated from the real
- * ecg_templates[] samples and current engine settings (amp/bias/hum/CI/
- * sequence/running) with 8 sub-samples per pixel column, and is painted once
- * over several EcgUi_Task() calls within the byte budget.  When the preview is
- * complete (WAVE_ST_DONE) no further waveform SPI traffic happens until an
- * engine parameter changes or the user returns from the help page, which
- * resets it to WAVE_ST_SCALE_CLEAR.  The engine display tap is left alone
- * (its ring drops new samples when full, harmlessly).
+ * scale column; x=26..239 is a static, benchtop-signal-generator style
+ * one-cycle schematic of the current signal: one complete beat (normal, vt,
+ * lbbb, rbbb), one fixed N/V pattern cycle (bigeminy, trigeminy, couplet,
+ * afib) or one complete custom-sequence cycle is laid out across the width
+ * independent of HR, evaluated from the real ecg_templates[] samples and
+ * current engine settings (amp/bias/hum/sequence/running) with 8 sub-samples
+ * per pixel column.  The vertical axis is the real PA4 voltage (0..3.3 V,
+ * hard-clipped at the rails); when HUM > 0 a fixed 18-cycle sine ripple with
+ * the exact HUM Vpp is added across the width so it stays a visible wave,
+ * not a solid block.  The preview is painted once over several EcgUi_Task()
+ * calls within the byte budget.  When it is complete (WAVE_ST_DONE) no
+ * further waveform SPI traffic happens until a schematic-relevant setting
+ * changes (rhythm/amp/bias/hum/running/custom sequence) or the user returns
+ * from the help page, which resets it to WAVE_ST_SCALE_CLEAR.  HR and CI
+ * changes only redraw text/7-seg and the heartbeat period.  The engine
+ * display tap is left alone (its ring drops new samples when full,
+ * harmlessly).
  *
  * A 6x6 heartbeat indicator in the header (x=122..127, y=5..10) blinks at the
  * effective heart rate while the output is running: bright for the first
@@ -67,7 +74,9 @@
 #define UI_WAVE_SUBSAMPLES   8u       /* sub-samples evaluated per column   */
 #define UI_WAVE_MAX_BEATS    96u      /* beat schedule capacity             */
 #define UI_TPL_DUR_MS        (1000.0f * (float)ECG_TPL_LEN / 360.0f) /* 800 ms */
-#define UI_AFIB_START_IDX    8u       /* afib RR phase for a visibly irregular window */
+#define UI_WAVE_SINGLE_SPAN_MS (UI_TPL_DUR_MS / 0.90f) /* 1 beat over 90 % width */
+#define UI_WAVE_SINGLE_START_MS (0.05f * UI_WAVE_SINGLE_SPAN_MS)       /* 5 % margin */
+#define UI_WAVE_HUM_CYCLES   18u      /* fixed 50 Hz illustration cycles    */
 #define UI_HB_X0             122
 #define UI_HB_Y0             5
 #define UI_HB_SIZE           6
@@ -207,10 +216,6 @@ static float     s_wave_amp;
 static float     s_wave_bias;
 static float     s_wave_hum;
 static ecg_rhythm_t s_wave_rhythm;
-static float     s_preview_rr_nom;
-static uint8_t   s_pat_len_cur;
-static uint8_t   s_pat_tpl_cur[ECG_SEQ_MAX];
-static float     s_pat_iv_cur[ECG_SEQ_MAX];
 
 /* Header heartbeat indicator state: 0xFF forces the next draw. */
 static uint8_t s_hb_drawn = 0xFFu;
@@ -256,7 +261,6 @@ static uint32_t ui_cost_px(uint32_t px)
 static void wave_reset(void);
 static void help_init(void);
 static void ui_action(uint8_t key);
-static uint32_t ui_calc_twin_ms(void);
 static uint8_t ui_hb_want(uint32_t now);
 
 static void ui_keyq_push(uint8_t ev)
@@ -430,9 +434,6 @@ static void ui_build_main(uint32_t now)
     char buf[96];
     char ebuf[64];
     char bar[5];
-    char wbuf[12];
-    uint32_t twin;
-    uint32_t tenths;
     uint16_t lw;
     uint16_t ww;
     int16_t left_col;
@@ -562,7 +563,7 @@ static void ui_build_main(uint32_t now)
     } else if (s_editing) {
         range = "0-3.3";
         switch (s_sel) {
-        case 1u: range = "30-200";   break;
+        case 1u: range = "15-300";   break;
         case 2u: range = "0.1-3.3";  break;
         case 3u: range = "0-3.3";    break;
         case 4u: range = "0-3.3";    break;
@@ -581,31 +582,21 @@ static void ui_build_main(uint32_t now)
         }
         hint_fg = COL_HINT;
     }
-    /* Row 13: left prompt/hint, right-aligned preview window width.
-     * Indent the prompt by one column like rows 8..12; if the longest prompt
-     * (custom-HR hint) plus the window label does not fit, start at column 0
-     * and finally abbreviate the window label to whole seconds. */
-    twin = ui_calc_twin_ms();
-    tenths = (twin + 50u) / 100u;
-    (void)snprintf(wbuf, sizeof(wbuf), "%u.%us",
-                   (unsigned)(tenths / 10u), (unsigned)(tenths % 10u));
+    /* Row 13: left prompt/hint, right-aligned schematic tag
+     * (UI_STR_PREVIEW_TAG).  Indent the prompt by one column like rows
+     * 8..12; if the longest prompt (custom-HR hint) plus the tag does not
+     * fit, start at column 0. */
     lw = ui_utf8_width(line);
-    ww = ui_utf8_width(wbuf);
+    ww = ui_utf8_width(UI_STR_PREVIEW_TAG);
     left_col = 1;
     if ((uint16_t)left_col + lw + ww > (uint16_t)UI_COLS) {
-        left_col = 0;
-    }
-    if (lw + ww > (uint16_t)UI_COLS) {
-        uint32_t secs = (twin + 500u) / 1000u;
-        (void)snprintf(wbuf, sizeof(wbuf), "%us", (unsigned)secs);
-        ww = ui_utf8_width(wbuf);
         left_col = 0;
     }
     right_col = (int16_t)((uint16_t)UI_COLS - ww);
     want_fill_row(13u, hint_fg, COL_BG);
     want_utf8_at(13u, left_col, line, hint_fg, COL_BG);
     if (ww > 0u && (int16_t)(left_col + (int16_t)lw) <= right_col) {
-        want_utf8_at(13u, right_col, wbuf, COL_HINT, COL_BG);
+        want_utf8_at(13u, right_col, UI_STR_PREVIEW_TAG, COL_HINT, COL_BG);
     }
 
     /* Row 14: fixed footer. */
@@ -636,6 +627,25 @@ static void ui_read_snapshot(ui_snapshot_t *s)
         s->tpl[i] = (uint8_t)tpl;
         s->rr[i] = rr;
     }
+}
+
+/* 1 when a field that affects the static schematic differs between the two
+ * snapshots.  HR and CI are deliberately excluded: they do not change the
+ * one-cycle schematic, so changing them never repaints the waveform area. */
+static uint8_t ui_snapshot_wave_differs(const ui_snapshot_t *a,
+                                        const ui_snapshot_t *b)
+{
+    uint8_t i;
+
+    if (a->amp != b->amp || a->bias != b->bias || a->hum != b->hum ||
+        a->rhythm != b->rhythm || a->running != b->running ||
+        a->seqlen != b->seqlen) {
+        return 1u;
+    }
+    for (i = 0u; i < (uint8_t)ECG_SEQ_MAX; i++) {
+        if (a->tpl[i] != b->tpl[i] || a->rr[i] != b->rr[i]) return 1u;
+    }
+    return 0u;
 }
 
 /* ----------------------------------------------------------------- editing */
@@ -1300,6 +1310,9 @@ static int16_t wave_y_of_volts(float v)
 
 /* Grid line rows (offsets inside the waveform area). */
 static const uint8_t s_hgrid_dy[UI_WAVE_HGRID] = { 0u, 28u, 56u, 83u, 111u };
+/* Vertical reference lines: three lines at the quarter points of the 214-px
+ * width (four equal divisions; a schematic reference, not a time scale). */
+static const uint8_t s_vgrid_rel[3] = { 54u, 107u, 161u };
 static const char *const s_scale_text[3] = { "3.3", "1.6", "0.0" };
 static const uint8_t s_scale_text_y[3] = { 16u, 64u, 112u };
 
@@ -1309,41 +1322,6 @@ static const int16_t s_preview_sin40[40] = {
     32767, 32364, 31163, 29196, 26509, 23170, 19260, 14876, 10126, 5126,
     0, -5126, -10126, -14876, -19260, -23170, -26509, -29196, -31163, -32364,
     -32767, -32364, -31163, -29196, -26509, -23170, -19260, -14876, -10126, -5126
-};
-
-/* Built-in rhythm patterns: templates and interval terms (rr_mul * RR +
- * ci_mul * CI_eff), mirroring ecg_engine.c.  Indexed by ecg_rhythm_t 0..7;
- * AFIB and CUSTOM are handled separately. */
-static const uint8_t s_pat_len_tbl[8] = { 1u, 2u, 3u, 4u, 1u, 1u, 1u, 1u };
-static const uint8_t s_pat_seq_tbl[8][4] = {
-    { ECG_TPL_NORMAL, ECG_TPL_NORMAL, ECG_TPL_NORMAL, ECG_TPL_NORMAL },
-    { ECG_TPL_NORMAL, ECG_TPL_PVC,    ECG_TPL_NORMAL, ECG_TPL_NORMAL },
-    { ECG_TPL_NORMAL, ECG_TPL_NORMAL, ECG_TPL_PVC,    ECG_TPL_NORMAL },
-    { ECG_TPL_NORMAL, ECG_TPL_NORMAL, ECG_TPL_PVC,    ECG_TPL_PVC    },
-    { ECG_TPL_PVC,    ECG_TPL_PVC,    ECG_TPL_PVC,    ECG_TPL_PVC    },
-    { ECG_TPL_NORMAL, ECG_TPL_NORMAL, ECG_TPL_NORMAL, ECG_TPL_NORMAL },
-    { ECG_TPL_LBBB,   ECG_TPL_LBBB,   ECG_TPL_LBBB,   ECG_TPL_LBBB   },
-    { ECG_TPL_RBBB,   ECG_TPL_RBBB,   ECG_TPL_RBBB,   ECG_TPL_RBBB   }
-};
-static const int8_t s_pat_rr_tbl[8][4] = {
-    { 1, 0, 0, 0 },
-    { 0, 2, 0, 0 },
-    { 1, 0, 2, 0 },
-    { 1, 0, 0, 3 },
-    { 1, 0, 0, 0 },
-    { 1, 0, 0, 0 },
-    { 1, 0, 0, 0 },
-    { 1, 0, 0, 0 }
-};
-static const int8_t s_pat_ci_tbl[8][4] = {
-    { 0, 0, 0, 0 },
-    { 1, -1, 0, 0 },
-    { 0, 1, -1, 0 },
-    { 0, 1, 1, -2 },
-    { 0, 0, 0, 0 },
-    { 0, 0, 0, 0 },
-    { 0, 0, 0, 0 },
-    { 0, 0, 0, 0 }
 };
 
 #define WAVE_STATIC_MAX_COST (ui_cost_px(UI_WAVE_H) + 5u * ui_cost_px(1u))
@@ -1357,99 +1335,6 @@ static float ui_clampf(float v, float lo, float hi)
     return v;
 }
 
-static int ui_mod_int(int a, int n)
-{
-    int r;
-    if (n <= 0) return 0;
-    r = a % n;
-    if (r < 0) r += n;
-    return r;
-}
-
-/* Adaptive preview window in ms: at least one full rhythm pattern cycle. */
-static uint32_t ui_calc_twin_ms(void)
-{
-    ecg_rhythm_t r = EcgEngine_GetRhythm();
-    float hr = EcgEngine_GetHeartRate();
-    float rr;
-    float t;
-
-    if (hr < 1.0f) hr = 1.0f;
-    rr = 60000.0f / hr;
-
-    switch (r) {
-    case ECG_RHYTHM_BIGEMINY:
-        t = 2.0f * rr;
-        if (t < 2400.0f) t = 2400.0f;
-        t = ui_clampf(t, 2000.0f, 4800.0f);
-        break;
-    case ECG_RHYTHM_TRIGEMINY:
-        t = 3.0f * rr;
-        if (t < 2600.0f) t = 2600.0f;
-        t = ui_clampf(t, 2400.0f, 6000.0f);
-        break;
-    case ECG_RHYTHM_COUPLET:
-        t = 4.0f * rr;
-        if (t < 3200.0f) t = 3200.0f;
-        t = ui_clampf(t, 2800.0f, 7200.0f);
-        break;
-    case ECG_RHYTHM_AFIB:
-        t = 4.0f * rr;
-        if (t < 3200.0f) t = 3200.0f;
-        t = ui_clampf(t, 2800.0f, 6000.0f);
-        break;
-    case ECG_RHYTHM_CUSTOM: {
-        uint8_t len = EcgEngine_GetSeqLen();
-        uint8_t i;
-        float sum = 0.0f;
-        if (len < 1u) len = 1u;
-        if (len > (uint8_t)ECG_SEQ_MAX) len = (uint8_t)ECG_SEQ_MAX;
-        for (i = 0u; i < len; i++) {
-            ecg_tpl_id_t tpl = ECG_TPL_NORMAL;
-            float irr = 0.0f;
-            EcgEngine_GetSeqSlot(i, &tpl, &irr);
-            if (irr > 0.0f) sum += irr;
-        }
-        t = (sum < 1600.0f) ? (2.0f * sum) : sum;
-        t = ui_clampf(t, 1000.0f, 12000.0f);
-        break;
-    }
-    case ECG_RHYTHM_NORMAL:
-    case ECG_RHYTHM_VT:
-    case ECG_RHYTHM_LBBB:
-    case ECG_RHYTHM_RBBB:
-    default:
-        t = 2.0f * rr;
-        if (t < 2400.0f) t = 2400.0f;
-        t = ui_clampf(t, 2000.0f, 4500.0f);
-        break;
-    }
-    if (t < 0.0f) t = 0.0f;
-    return (uint32_t)(t + 0.5f);
-}
-
-/* Template and interval (to the next beat) of beat ordinal n; n may be
- * negative (predecessor beats before the window start). */
-static void preview_beat_info(int n, uint8_t *tpl_out, float *iv_out)
-{
-    if (s_wave_rhythm == ECG_RHYTHM_AFIB) {
-        int idx = ui_mod_int(n + (int)UI_AFIB_START_IDX,
-                             (int)ECG_AFIB_RR_COUNT);
-        float v = (float)ecg_afib_rr_ms[idx] * s_preview_rr_nom /
-                  (float)ecg_afib_rr_mean_ms;
-        if (v < 250.0f) v = 250.0f;
-        *tpl_out = (uint8_t)ECG_TPL_NORMAL;
-        *iv_out = v;
-    } else {
-        uint8_t len = s_pat_len_cur;
-        int idx;
-        if (len < 1u) len = 1u;
-        idx = ui_mod_int(n, (int)len);
-        *tpl_out = s_pat_tpl_cur[idx];
-        *iv_out = s_pat_iv_cur[idx];
-    }
-}
-
 static void preview_sched_add(float t_ms, uint8_t tpl)
 {
     if (s_beat_count >= (uint8_t)UI_WAVE_MAX_BEATS) return;
@@ -1459,11 +1344,27 @@ static void preview_sched_add(float t_ms, uint8_t tpl)
     s_beat_count++;
 }
 
+static void wave_range_add(uint8_t tpl, int16_t *mn, int16_t *mx)
+{
+    if ((unsigned)tpl >= (unsigned)ECG_TPL_COUNT) tpl = (uint8_t)ECG_TPL_NORMAL;
+    if (ecg_templates[tpl].min_q < *mn) *mn = ecg_templates[tpl].min_q;
+    if (ecg_templates[tpl].max_q > *mx) *mx = ecg_templates[tpl].max_q;
+}
+
+/* One stretched beat over 90 % of the width with 5 % flat baseline margins. */
+static void wave_schedule_single(uint8_t tpl, int16_t *mn, int16_t *mx)
+{
+    s_wave_twin_ms = UI_WAVE_SINGLE_SPAN_MS;
+    preview_sched_add(UI_WAVE_SINGLE_START_MS, tpl);
+    wave_range_add(tpl, mn, mx);
+}
+
+/* Build the one-cycle schematic for the current rhythm.  The horizontal
+ * layout is fixed per rhythm (independent of HR/CI) so every beat stays
+ * large and legible; the voltage scaling still uses the real template range
+ * (union range for multi-template rhythms). */
 static void wave_prepare(void)
 {
-    float hr = EcgEngine_GetHeartRate();
-    float ci;
-    float rr_nom;
     int16_t mn = 32767;
     int16_t mx = -32768;
     uint8_t i;
@@ -1476,116 +1377,112 @@ static void wave_prepare(void)
     if ((unsigned)s_wave_rhythm >= (unsigned)ECG_RHYTHM_COUNT) {
         s_wave_rhythm = ECG_RHYTHM_NORMAL;
     }
-    if (hr < 1.0f) hr = 1.0f;
-    rr_nom = 60000.0f / hr;
-    s_preview_rr_nom = rr_nom;
+    s_beat_count = 0u;
+    s_wave_twin_ms = UI_WAVE_SINGLE_SPAN_MS;
 
-    /* Effective PVC coupling interval, as in the engine. */
-    ci = EcgEngine_GetCouplingMs();
-    if (ci < ECG_CI_MIN_MS) ci = ECG_CI_MIN_MS;
-    if (ci > 0.8f * rr_nom) ci = 0.8f * rr_nom;
-    if (ci < ECG_CI_MIN_MS) ci = ECG_CI_MIN_MS;
-
-    s_wave_twin_ms = (float)ui_calc_twin_ms();
-    s_pat_len_cur = 0u;
-
-    if (s_wave_rhythm == ECG_RHYTHM_CUSTOM) {
+    switch (s_wave_rhythm) {
+    case ECG_RHYTHM_BIGEMINY:
+        /* One N + premature V + compensatory pause (2.0 s equivalent). */
+        s_wave_twin_ms = 2000.0f;
+        preview_sched_add(50.0f, ECG_TPL_NORMAL);
+        preview_sched_add(550.0f, ECG_TPL_PVC);
+        wave_range_add(ECG_TPL_NORMAL, &mn, &mx);
+        wave_range_add(ECG_TPL_PVC, &mn, &mx);
+        break;
+    case ECG_RHYTHM_TRIGEMINY:
+        /* One N, N, V cycle + pause (2.6 s equivalent). */
+        s_wave_twin_ms = 2600.0f;
+        preview_sched_add(50.0f, ECG_TPL_NORMAL);
+        preview_sched_add(850.0f, ECG_TPL_NORMAL);
+        preview_sched_add(1350.0f, ECG_TPL_PVC);
+        wave_range_add(ECG_TPL_NORMAL, &mn, &mx);
+        wave_range_add(ECG_TPL_PVC, &mn, &mx);
+        break;
+    case ECG_RHYTHM_COUPLET:
+        /* One N, N, V, V cycle + pause (3.2 s equivalent). */
+        s_wave_twin_ms = 3200.0f;
+        preview_sched_add(50.0f, ECG_TPL_NORMAL);
+        preview_sched_add(800.0f, ECG_TPL_NORMAL);
+        preview_sched_add(1250.0f, ECG_TPL_PVC);
+        preview_sched_add(1700.0f, ECG_TPL_PVC);
+        wave_range_add(ECG_TPL_NORMAL, &mn, &mx);
+        wave_range_add(ECG_TPL_PVC, &mn, &mx);
+        break;
+    case ECG_RHYTHM_AFIB:
+        /* Three N beats at clearly uneven spacing (2.4 s equivalent). */
+        s_wave_twin_ms = 2400.0f;
+        preview_sched_add(50.0f, ECG_TPL_NORMAL);
+        preview_sched_add(550.0f, ECG_TPL_NORMAL);
+        preview_sched_add(1450.0f, ECG_TPL_NORMAL);
+        wave_range_add(ECG_TPL_NORMAL, &mn, &mx);
+        break;
+    case ECG_RHYTHM_VT:
+        wave_schedule_single(ECG_TPL_PVC, &mn, &mx);
+        break;
+    case ECG_RHYTHM_LBBB:
+        wave_schedule_single(ECG_TPL_LBBB, &mn, &mx);
+        break;
+    case ECG_RHYTHM_RBBB:
+        wave_schedule_single(ECG_TPL_RBBB, &mn, &mx);
+        break;
+    case ECG_RHYTHM_CUSTOM: {
         uint8_t len = EcgEngine_GetSeqLen();
+        ecg_tpl_id_t tpl0 = ECG_TPL_NORMAL;
         if (len < 1u) len = 1u;
         if (len > (uint8_t)ECG_SEQ_MAX) len = (uint8_t)ECG_SEQ_MAX;
-        s_pat_len_cur = len;
-        for (i = 0u; i < len; i++) {
-            ecg_tpl_id_t tpl = ECG_TPL_NORMAL;
-            float rr = 800.0f;
-            EcgEngine_GetSeqSlot(i, &tpl, &rr);
-            if ((unsigned)tpl >= (unsigned)ECG_TPL_COUNT) tpl = ECG_TPL_NORMAL;
-            if (rr < 1.0f) rr = 1.0f;
-            s_pat_tpl_cur[i] = (uint8_t)tpl;
-            s_pat_iv_cur[i] = rr;
-            if (ecg_templates[tpl].min_q < mn) mn = ecg_templates[tpl].min_q;
-            if (ecg_templates[tpl].max_q > mx) mx = ecg_templates[tpl].max_q;
+        EcgEngine_GetSeqSlot(0u, &tpl0, NULL);
+        if ((unsigned)tpl0 >= (unsigned)ECG_TPL_COUNT) tpl0 = ECG_TPL_NORMAL;
+        if (len == 1u) {
+            /* Single-slot sequence: one stretched beat like a single-beat
+             * rhythm. */
+            wave_schedule_single((uint8_t)tpl0, &mn, &mx);
+        } else {
+            /* One complete sequence cycle: beats at the real slot spacing
+             * over a window equal to the sum of all slot intervals. */
+            float t = 0.0f;
+            float total = 0.0f;
+            float rr[ECG_SEQ_MAX];
+            uint8_t tpls[ECG_SEQ_MAX];
+            for (i = 0u; i < len; i++) {
+                ecg_tpl_id_t tp = ECG_TPL_NORMAL;
+                float rr_ms = 800.0f;
+                EcgEngine_GetSeqSlot(i, &tp, &rr_ms);
+                if ((unsigned)tp >= (unsigned)ECG_TPL_COUNT) {
+                    tp = ECG_TPL_NORMAL;
+                }
+                if (rr_ms < 1.0f) rr_ms = 1.0f;
+                rr[i] = rr_ms;
+                tpls[i] = (uint8_t)tp;
+                total += rr_ms;
+                wave_range_add((uint8_t)tp, &mn, &mx);
+            }
+            s_wave_twin_ms = total;
+            for (i = 0u; i < len; i++) {
+                preview_sched_add(t, tpls[i]);
+                t += rr[i];
+            }
         }
-    } else if (s_wave_rhythm == ECG_RHYTHM_AFIB) {
-        mn = ecg_templates[ECG_TPL_NORMAL].min_q;
-        mx = ecg_templates[ECG_TPL_NORMAL].max_q;
-    } else {
-        uint8_t r = (uint8_t)s_wave_rhythm;
-        uint8_t len;
-        if (r >= 8u) {
-            r = 0u;
-            s_wave_rhythm = ECG_RHYTHM_NORMAL;
-        }
-        len = s_pat_len_tbl[r];
-        s_pat_len_cur = len;
-        for (i = 0u; i < len; i++) {
-            uint8_t tpl = s_pat_seq_tbl[r][i];
-            float iv = (float)s_pat_rr_tbl[r][i] * rr_nom +
-                       (float)s_pat_ci_tbl[r][i] * ci;
-            if (iv < 1.0f) iv = 1.0f;
-            s_pat_tpl_cur[i] = tpl;
-            s_pat_iv_cur[i] = iv;
-            if (ecg_templates[tpl].min_q < mn) mn = ecg_templates[tpl].min_q;
-            if (ecg_templates[tpl].max_q > mx) mx = ecg_templates[tpl].max_q;
-        }
+        break;
+    }
+    case ECG_RHYTHM_NORMAL:
+    default:
+        wave_schedule_single(ECG_TPL_NORMAL, &mn, &mx);
+        break;
     }
     if (mn > mx) { mn = 0; mx = 0; }
     s_wave_mid_q = 0.5f * ((float)mn + (float)mx);
     s_wave_span_q = (float)((int32_t)mx - (int32_t)mn);
     if (s_wave_span_q < 1.0f) s_wave_span_q = 1.0f;
-
-    /* Deterministic beat schedule: predecessors before t=0, then the
-     * anchor beat at t=0 and all beats up to the window end. */
-    s_beat_count = 0u;
-    {
-        float t = 0.0f;
-        int n = -1;
-        uint8_t guard = 0u;
-        for (;;) {
-            uint8_t tpl;
-            float iv;
-            preview_beat_info(n, &tpl, &iv);
-            if (iv < 1.0f) iv = 1.0f;
-            t -= iv;
-            preview_sched_add(t, tpl);
-            if (t <= -UI_TPL_DUR_MS) break;
-            n--;
-            guard++;
-            if (guard >= 32u) break;
-        }
-    }
-    {
-        uint8_t tpl0;
-        float iv0;
-        preview_beat_info(0, &tpl0, &iv0);
-        preview_sched_add(0.0f, tpl0);
-    }
-    {
-        float tf = 0.0f;
-        int nf = 0;
-        uint8_t guard = 0u;
-        for (;;) {
-            uint8_t tpl_next;
-            float iv;
-            float dummy;
-            preview_beat_info(nf, &tpl_next, &iv);
-            if (iv < 1.0f) iv = 1.0f;
-            tf += iv;
-            if (tf > s_wave_twin_ms + 0.001f) break;
-            preview_beat_info(nf + 1, &tpl_next, &dummy);
-            preview_sched_add(tf, tpl_next);
-            nf++;
-            guard++;
-            if (guard >= 90u) break;
-        }
-    }
     s_wave_prepared = 1u;
 }
 
-/* Additive 50 Hz power-line term at time t_ms (linear interpolation of the
- * 40-step Q15 sine table). */
-static float preview_hum_v(float t_ms)
+/* Additive 50 Hz illustration ripple: exactly UI_WAVE_HUM_CYCLES sine cycles
+ * across the width (linear interpolation of the 40-step Q15 sine table),
+ * peak-to-peak equal to the HUM setting in volts.  The fixed phase starts at
+ * 0 and swings negative first. */
+static float preview_hum_v(float u)
 {
-    float cyc = t_ms * 0.05f;
+    float cyc = u * (float)UI_WAVE_HUM_CYCLES;
     int32_t whole = (int32_t)cyc;
     float frac_c = cyc - (float)whole;
     float idxf = frac_c * 40.0f;
@@ -1598,13 +1495,14 @@ static float preview_hum_v(float t_ms)
     frac = idxf - (float)i0;
     s0 = s_preview_sin40[i0];
     s1 = s_preview_sin40[(i0 + 1u) % 40u];
-    return (((float)s0 + ((float)s1 - (float)s0) * frac) * (1.0f / 32768.0f)) *
+    return -(((float)s0 + ((float)s1 - (float)s0) * frac) * (1.0f / 32768.0f)) *
            (s_wave_hum * 0.5f);
 }
 
-/* Instantaneous output voltage at t_ms. */
-static float preview_volts(float t_ms)
+/* Instantaneous output voltage at horizontal fraction u (0..1). */
+static float preview_volts(float u)
 {
+    float t_ms = u * s_wave_twin_ms;
     float sum = 0.0f;
     float v;
     uint8_t i;
@@ -1632,7 +1530,7 @@ static float preview_volts(float t_ms)
         sum += a + (b - a) * frac;
     }
     v = s_wave_bias + ((sum - s_wave_mid_q) / s_wave_span_q) * s_wave_amp;
-    if (s_wave_hum != 0.0f) v += preview_hum_v(t_ms);
+    if (s_wave_hum != 0.0f) v += preview_hum_v(u);
     return ui_clampf(v, 0.0f, ECG_DAC_FULL_SCALE_V);
 }
 
@@ -1657,10 +1555,15 @@ static uint32_t wave_static_col(uint8_t rel)
     uint32_t cost;
     uint8_t i;
 
+    uint8_t vline = 0u;
+
     Board_FillRect(x, UI_WAVE_Y0, x, (int16_t)y1, COL_BG);
     cost = ui_cost_px((uint32_t)UI_WAVE_H);
-    if ((rel % 24u) == 0u) {
-        /* Vertical grid line every 24 columns: whole column. */
+    for (i = 0u; i < 3u; i++) {
+        if (rel == s_vgrid_rel[i]) vline = 1u;
+    }
+    if (vline) {
+        /* 4 equal divisions: thin 1-px vertical reference line. */
         Board_FillRect(x, UI_WAVE_Y0, x, (int16_t)y1, COL_GRID);
         cost += ui_cost_px((uint32_t)UI_WAVE_H);
     } else {
@@ -1684,16 +1587,15 @@ static void wave_draw_preview_col(uint8_t rel)
     int16_t y_last = (int16_t)UI_WAVE_Y0;
     int16_t top;
     int16_t bot;
-    float col_span;
     uint8_t j;
     uint32_t cost;
 
     s_budget -= wave_static_col(rel);
 
-    col_span = s_wave_twin_ms / (float)UI_WAVE_COLS;
     for (j = 0u; j < (uint8_t)UI_WAVE_SUBSAMPLES; j++) {
-        float t = ((float)rel + (float)j / (float)UI_WAVE_SUBSAMPLES) * col_span;
-        int16_t y = wave_y_of_volts(preview_volts(t));
+        float u = ((float)rel +
+                   (float)j / (float)UI_WAVE_SUBSAMPLES) / (float)UI_WAVE_COLS;
+        int16_t y = wave_y_of_volts(preview_volts(u));
         if (y < ymin) ymin = y;
         if (y > ymax) ymax = y;
         y_last = y;
@@ -2079,10 +1981,14 @@ void EcgUi_Task(void)
     /* 6. Notice engine changes (including over USB) and rebuild the grid. */
     ui_read_snapshot(&cur);
     if (!s_snap_valid || memcmp(&cur, &s_snap, sizeof(cur)) != 0) {
+        uint8_t wave_dirty = (uint8_t)(!s_snap_valid ||
+                                       ui_snapshot_wave_differs(&cur, &s_snap));
         s_snap = cur;
         s_snap_valid = 1u;
         s_text_dirty = 1u;
-        wave_reset();           /* parameters changed: repaint preview */
+        if (wave_dirty) {
+            wave_reset();       /* schematic-relevant setting changed */
+        }
     }
     if (s_editing && s_sel == 1u &&
         EcgEngine_GetRhythm() == ECG_RHYTHM_CUSTOM) {
