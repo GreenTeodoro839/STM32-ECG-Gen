@@ -12,12 +12,11 @@
  * at bias b and amplitude a the lowest sample sits at b - a/2 and the highest
  * at b + a/2.  Bias defaults to 1.65 V (mid-scale) and may be set anywhere in
  * 0..3.3 V; it is not limited to keep the waveform inside the rails, only the
- * final DAC clamp to 0..4095 applies.  With RUN 0 the ECG fades out to the
- * bias level (the additive 50 Hz hum, if its amplitude is non-zero, is an
- * independent mains-interference test signal and stays on; with HUM 0 the
- * paused output is a constant bias).  The 50 Hz power-line sine is added on
- * top with independent amplitude.  Telemetry: one 12-bit DAC value every 5th
- * output sample (400 Sa/s).
+ * final DAC clamp to 0..4095 applies.  With RUN 0 the output fades to the
+ * bias level: ECG amplitude and hum both go to zero, so a paused device
+ * always gives a silent line at the bias voltage.  The 50 Hz power-line sine
+ * is added on top of the running ECG with independent amplitude.  Telemetry:
+ * one 12-bit DAC value every 5th output sample (400 Sa/s).
  *
  * Rhythms: the eight built-in patterns play at the heart rate set by
  * EcgEngine_SetHeartRate().  In bigeminy, trigeminy and couplet the beat that
@@ -32,7 +31,9 @@
  * the next beat (clamped to 200..3000 ms).  It is played without jitter; HR
  * and coupling interval do not apply.  The amplitude range is the union of
  * the templates used by the sequence.  Editing the sequence while it is
- * playing restarts the pattern from slot 0.
+ * playing restarts the pattern from slot 0; if the edit changes the union
+ * range, no new voices start until the old ones have finished (the same
+ * ring-out rule as a rhythm switch).
  *
  * Rhythm changes and scaling: every voice captures the template range
  * (mid/span) of the rhythm it was started under, so beats already sounding
@@ -101,8 +102,7 @@ void EcgEngine_SetBias(float v);             /* DC bias volts, clamped to  */
 void EcgEngine_SetHum(float vpp);            /* additive 50 Hz, Vpp          */
 void EcgEngine_SetHeartRate(float bpm);      /* clamped to HR_MIN..MAX  */
 void EcgEngine_SetRhythm(ecg_rhythm_t r);
-void EcgEngine_SetRunning(uint8_t on);       /* 0 = fade ECG to bias; hum  */
-                                             /* (if set) keeps running     */
+void EcgEngine_SetRunning(uint8_t on);       /* 0 = fade output to bias    */
 void EcgEngine_SetStreaming(uint8_t on);
 
 /* PVC coupling interval in ms, clamped to ECG_CI_MIN_MS..ECG_CI_MAX_MS.
@@ -118,7 +118,9 @@ void EcgEngine_SetCouplingMs(float ms);
  * GetSeqSlot writes through non-NULL pointers; out-of-range indices return
  * without touching them.  Default sequence at init: N 800, N 800, V 400,
  * N 1250 (length 4).  Setters may be called while playing; the engine takes
- * a consistent snapshot at the next buffer fill and restarts the pattern. */
+ * a consistent snapshot at the next buffer fill and restarts the pattern.
+ * If the edited sequence has a different template range from the one still
+ * sounding, the snapshot is applied once those voices have rung out. */
 void EcgEngine_SetSeqLen(uint8_t n);
 void EcgEngine_SetSeqSlot(uint8_t idx, ecg_tpl_id_t tpl, float rr_ms);
 uint8_t EcgEngine_GetSeqLen(void);

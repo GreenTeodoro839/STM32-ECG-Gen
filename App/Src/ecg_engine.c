@@ -256,6 +256,40 @@ static void rhythm_range(uint8_t rhythm, float *mid_q, float *span_q)
     if (*span_q < 1.0f) *span_q = 1.0f;
 }
 
+/* Union mid/span of the requested (config-side) custom sequence.  Used by
+ * engine_fill() to decide whether an edit changes the sounding range before
+ * the config snapshot is committed. */
+static void seq_cfg_range(float *mid_q, float *span_q)
+{
+    int16_t mn = 32767;
+    int16_t mx = -32768;
+    uint8_t len = s_seq_len_cfg;
+
+    if (len < 1u) len = 1u;
+    if (len > (uint8_t)ECG_SEQ_MAX) len = (uint8_t)ECG_SEQ_MAX;
+    for (uint8_t i = 0; i < len; i++) {
+        uint8_t id = s_seq_cfg[i].tpl;
+        if ((unsigned)id >= (unsigned)ECG_TPL_COUNT) continue;
+        const ecg_tpl_t *t = &ecg_templates[id];
+        if (t->min_q < mn) mn = t->min_q;
+        if (t->max_q > mx) mx = t->max_q;
+    }
+    if (mn > mx) { mn = 0; mx = 0; }
+    *mid_q = 0.5f * ((float)mn + (float)mx);
+    *span_q = (float)((int32_t)mx - (int32_t)mn);
+    if (*span_q < 1.0f) *span_q = 1.0f;
+}
+
+/* Publish the config-side custom sequence to the ISR-owned snapshot. */
+static void commit_seq_config(uint32_t gen)
+{
+    for (uint8_t i = 0; i < (uint8_t)ECG_SEQ_MAX; i++) {
+        s_seq_act[i] = s_seq_cfg[i];
+    }
+    s_seq_len_act = s_seq_len_cfg;
+    s_seq_seen = gen;
+}
+
 /* Cache the range of the rhythm new voices will belong to. */
 static void select_current_range(uint8_t rhythm)
 {
@@ -296,12 +330,8 @@ static void load_seq_defaults(void)
     s_seq_cfg[2].tpl = ECG_TPL_PVC;    s_seq_cfg[2].rr_ms = 400.0f;
     s_seq_cfg[3].tpl = ECG_TPL_NORMAL; s_seq_cfg[3].rr_ms = 1250.0f;
     s_seq_len_cfg = 4u;
-    for (uint8_t i = 0; i < (uint8_t)ECG_SEQ_MAX; i++) {
-        s_seq_act[i] = s_seq_cfg[i];
-    }
-    s_seq_len_act = s_seq_len_cfg;
     s_seq_gen = 0u;
-    s_seq_seen = 0u;
+    commit_seq_config(0u);
 }
 
 /* ---- synthesis ---------------------------------------------------------- */
@@ -416,68 +446,94 @@ static void telemetry_push(uint16_t v)
 static void engine_fill(uint16_t *dst, uint32_t n)
 {
     uint8_t run = s_run;
-    uint8_t rhythm = s_last_rhythm;  /* rhythm that owns the sounding voices */
-    uint8_t pending = 0u;            /* requested rhythm waiting for silence */
+    uint8_t rhythm = s_last_rhythm;  /* applied rhythm (owns sounding voices) */
+    uint8_t req_rhythm = s_rhythm;   /* requests are sampled once per fill */
+    uint32_t req_gen = s_seq_gen;
+    uint8_t pending = 0u;            /* waiting for old voices to ring out */
+    uint8_t active = voices_active();
+    uint8_t restarting = (uint8_t)(run && !s_prev_run);
     float amp_target = run ? s_amp_vpp : 0.0f;
-    float hum_target = s_hum_vpp;    /* mains test signal: independent of RUN */
+    float hum_target = run ? s_hum_vpp : 0.0f;
     float bias_target = s_bias_v;    /* bias is kept while paused */
 
-    /* Pick up an edited custom sequence and restart its pattern. */
-    if (s_seq_gen != s_seq_seen) {
-        uint32_t gen = s_seq_gen;
-        for (uint32_t i = 0; i < ECG_SEQ_MAX; i++) {
-            s_seq_act[i] = s_seq_cfg[i];
-        }
-        s_seq_len_act = s_seq_len_cfg;
-        s_seq_seen = gen;
-        if (rhythm == ECG_RHYTHM_CUSTOM) {
-            select_current_range(rhythm);
-            s_pattern_idx = 0u;
-            if (run) s_next_voice_in = 0.0f;   /* slot 0 starts at once */
-        }
-    }
-
-    if (run && !s_prev_run) {
+    if (restarting) {
         /* Clean restart: drop tails from before the pause. */
         memset(s_voices, 0, sizeof(s_voices));
         s_next_voice_in = 0.05f * (float)ECG_OUT_FS_HZ;
         s_pattern_idx = 0u;
         s_afib_idx = 0u;
-        s_base_cur = s_cur_base;
+        active = 0u;
     }
     s_prev_run = run;
 
-    /* Rhythm switch.  Voices keep the scaling they captured, so a new
-     * rhythm whose range differs may only start after the old voices have
-     * rung out; otherwise its beats and the old ones would be summed with
-     * different gains and could leave the DAC range.  Same-scaling rhythms
-     * may mix freely and switch at once. */
-    if (s_rhythm != rhythm) {
-        if (!voices_active() || scaling_equal(rhythm, s_rhythm)) {
-            uint8_t differs = (uint8_t)!scaling_equal(rhythm, s_rhythm);
-            rhythm = s_rhythm;
-            s_last_rhythm = rhythm;
+    /* Pick up an edited custom sequence.  Voices capture their scaling at
+     * start, so an edit that changes the union range of the sounding
+     * sequence follows the same ring-out rule as a rhythm switch: no new
+     * voices until the old ones have finished, then restart from slot 0.
+     * An edit with the same range restarts at once. */
+    if (req_gen != s_seq_seen) {
+        uint8_t defer = 0u;
+        if (rhythm == ECG_RHYTHM_CUSTOM && active) {
+            float new_mid, new_span;
+            seq_cfg_range(&new_mid, &new_span);
+            if (new_mid != s_cur_mid_q || new_span != s_cur_span_q) {
+                defer = 1u;
+            }
+        }
+        if (defer) {
+            pending = 1u;
             s_pattern_idx = 0u;
-            select_current_range(rhythm);
-            if (differs) s_next_voice_in = 0.0f;  /* start new rhythm now */
         } else {
-            pending = 1u;       /* stop the old pattern, let tails finish */
-            s_pattern_idx = 0u;
+            commit_seq_config(req_gen);
+            if (rhythm == ECG_RHYTHM_CUSTOM) {
+                select_current_range(rhythm);
+                s_pattern_idx = 0u;
+                if (run && !restarting) s_next_voice_in = 0.0f; /* slot 0 now */
+            }
         }
     }
 
+    /* Rhythm switch.  Same-scaling rhythms may mix freely and switch at
+     * once; a rhythm with a different range starts only after the sounding
+     * voices have rung out.  scaling_equal() is hoisted here: it is
+     * evaluated once per fill, never per sample while pending. */
+    if (req_rhythm != rhythm && !pending) {
+        uint8_t same = scaling_equal(rhythm, req_rhythm);
+        if (!active || same) {
+            rhythm = req_rhythm;
+            s_last_rhythm = rhythm;
+            s_pattern_idx = 0u;
+            select_current_range(rhythm);
+            if (!same) s_next_voice_in = 0.0f;  /* start new rhythm now */
+        } else {
+            pending = 1u;       /* stop old pattern, let tails finish */
+            s_pattern_idx = 0u;
+        }
+    }
+    if (restarting) s_base_cur = s_cur_base;
+
     for (uint32_t i = 0; i < n; i++) {
         if (pending) {
-            if (s_rhythm == rhythm) {
-                pending = 0u;   /* switched back before the tail ended */
-            } else if (!voices_active() || scaling_equal(rhythm, s_rhythm)) {
-                uint8_t differs = (uint8_t)!scaling_equal(rhythm, s_rhythm);
-                rhythm = s_rhythm;
-                s_last_rhythm = rhythm;
-                select_current_range(rhythm);
+            /* A deferred switch/edit only waits for the old voices to end.
+             * The scaling comparison was hoisted to fill entry; this path
+             * just polls the voice flags so the new pattern can start on
+             * the very sample the last old voice finishes. */
+            if (!voices_active()) {
+                uint32_t gen2 = s_seq_gen;
+                uint8_t r2 = s_rhythm;
+                uint8_t range_dirty = (uint8_t)(rhythm == ECG_RHYTHM_CUSTOM);
+                if (gen2 != s_seq_seen) {
+                    commit_seq_config(gen2);
+                }
+                if (r2 != rhythm) {
+                    rhythm = r2;
+                    s_last_rhythm = rhythm;
+                    range_dirty = 1u;
+                }
+                if (range_dirty) select_current_range(rhythm);
                 s_pattern_idx = 0u;
+                s_next_voice_in = 0.0f;     /* restart from slot 0 at once */
                 pending = 0u;
-                if (differs) s_next_voice_in = 0.0f;
             }
         }
         if (run && !pending) {
