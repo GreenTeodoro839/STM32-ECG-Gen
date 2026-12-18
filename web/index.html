@@ -1,0 +1,638 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>STM32F429 ECG 波形发生器</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230f1720'/%3E%3Cpath d='M3 17h6l3-8 5 16 3-9h9' fill='none' stroke='%234ec9a8' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #0f1720;
+    --panel: #18232f;
+    --panel-2: #1f2d3b;
+    --line: #2c3d4f;
+    --text: #e8eef4;
+    --muted: #93a4b5;
+    --accent: #4ec9a8;
+    --accent-2: #f0b45a;
+    --danger: #ef6b6b;
+    --paper: #fffafa;
+    --grid: #f3caca;
+    --grid-major: #e59a9a;
+    --trace: #b3261e;
+    font-family: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: radial-gradient(1200px 700px at 20% -10%, #1b2a38 0%, var(--bg) 55%);
+    color: var(--text); min-height: 100vh;
+  }
+  header {
+    display: flex; align-items: center; justify-content: space-between; gap: 20px;
+    padding: 18px 28px; border-bottom: 1px solid var(--line);
+    background: rgba(15, 23, 32, .75); backdrop-filter: blur(10px);
+    position: sticky; top: 0; z-index: 5;
+  }
+  h1 { margin: 0; font-size: 19px; letter-spacing: .3px; font-weight: 650; }
+  h1 span { color: var(--accent); }
+  .sub { color: var(--muted); font-size: 12px; margin-top: 3px; }
+  .header-right { display: flex; align-items: center; gap: 12px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: #5b6b7b; box-shadow: 0 0 0 4px rgba(91,107,123,.15); }
+  .dot.on { background: var(--accent); box-shadow: 0 0 0 4px rgba(78,201,168,.18); }
+  button {
+    font: inherit; border: 1px solid var(--line); background: var(--panel-2); color: var(--text);
+    padding: 9px 14px; border-radius: 9px; cursor: pointer; transition: .15s ease;
+  }
+  button:hover { border-color: #48627a; transform: translateY(-1px); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #06251d; font-weight: 650; }
+  button.primary:hover { background: #63d8b8; }
+  button.active { background: #24443c; border-color: #3f8f79; color: #bdf3e3; }
+  button:disabled { opacity: .45; cursor: not-allowed; transform: none; }
+  main { display: grid; grid-template-columns: 330px minmax(0, 1fr); gap: 18px; padding: 20px 28px 30px; max-width: 1500px; margin: 0 auto; }
+  @media (max-width: 980px) { main { grid-template-columns: 1fr; } }
+  .card { background: linear-gradient(180deg, rgba(31,45,59,.92), rgba(24,35,47,.92)); border: 1px solid var(--line); border-radius: 16px; padding: 18px; }
+  .card h2 { font-size: 13px; letter-spacing: 1.6px; text-transform: uppercase; color: var(--muted); margin: 0 0 14px; font-weight: 600; }
+  .control { margin-bottom: 18px; }
+  .control .row { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; }
+  .control label { font-size: 14px; color: #cfdae5; }
+  .control .value { font-variant-numeric: tabular-nums; color: var(--accent-2); font-weight: 650; }
+  input[type=range] { width: 100%; accent-color: var(--accent); height: 4px; }
+  select {
+    width: 100%; font: inherit; padding: 10px 12px; border-radius: 9px;
+    background: var(--panel-2); color: var(--text); border: 1px solid var(--line);
+  }
+  .hint { color: var(--muted); font-size: 12px; line-height: 1.6; margin-top: 6px; }
+  .button-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .monitor { padding: 14px; }
+  .monitor-head { display: flex; justify-content: space-between; align-items: center; padding: 2px 6px 12px; gap: 12px; flex-wrap: wrap; }
+  .stats { display: flex; gap: 10px; flex-wrap: wrap; }
+  .stat { background: rgba(9, 15, 21, .35); border: 1px solid var(--line); border-radius: 10px; padding: 7px 11px; min-width: 86px; }
+  .stat .k { font-size: 10px; color: var(--muted); letter-spacing: 1px; text-transform: uppercase; }
+  .stat .v { font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 1px; }
+  .stat .v small { font-size: 11px; color: var(--muted); font-weight: 500; }
+  canvas { display: block; width: 100%; height: auto; border-radius: 12px; background: var(--paper); box-shadow: inset 0 0 0 1px rgba(0,0,0,.06); }
+  .monitor-foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 6px 0; color: var(--muted); font-size: 12px; flex-wrap: wrap; }
+  .log { margin-top: 14px; }
+  .log pre {
+    margin: 0; max-height: 140px; overflow: auto; background: rgba(9,15,21,.55); border: 1px solid var(--line);
+    border-radius: 9px; padding: 10px 12px; font-size: 11.5px; line-height: 1.55; color: #b8c9d8;
+    font-family: Consolas, "Cascadia Mono", monospace; white-space: pre-wrap; word-break: break-all;
+  }
+  .log pre .cmd { color: var(--accent); }
+  .log pre .err { color: var(--danger); }
+  footer { color: var(--muted); font-size: 12px; line-height: 1.7; padding: 0 28px 26px; max-width: 1500px; margin: 0 auto; }
+  footer a { color: #7fcbb7; text-decoration: none; }
+  footer a:hover { text-decoration: underline; }
+  .pill { font-size: 11px; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+  .pill.warn { color: var(--accent-2); border-color: #6a5430; background: rgba(240,180,90,.08); }
+  .warnbox { display: none; margin-top: 10px; padding: 11px 13px; border-radius: 9px; background: rgba(239,107,107,.08); border: 1px solid rgba(239,107,107,.35); color: #ffb4b4; font-size: 12px; line-height: 1.6; }
+  .warnbox.show { display: block; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>STM32F429 <span>ECG</span> 波形发生器</h1>
+    <div class="sub">真实 MIT-BIH 心拍数据库 · DAC/DMA 实时合成 · 50 Hz 工频干扰 · USB CDC 控制</div>
+  </div>
+  <div class="header-right">
+    <span class="dot" id="dot"></span>
+    <span class="pill" id="portLabel">未连接</span>
+    <button class="primary" id="btnConnect">连接设备</button>
+  </div>
+</header>
+
+<main>
+  <aside class="card">
+    <h2>控制</h2>
+
+    <div class="control">
+      <div class="row"><label for="rhythm">心电节律</label><span class="value" id="rhythmLabel">正常窦性</span></div>
+      <select id="rhythm">
+        <option value="normal">正常窦性心律</option>
+        <option value="bigeminy">PVC 二联律</option>
+        <option value="trigeminy">PVC 三联律</option>
+        <option value="couplet">PVC 成对出现</option>
+        <option value="vt">室性心动过速（VT）</option>
+        <option value="afib">心房颤动（AFib）</option>
+        <option value="lbbb">左束支阻滞（LBBB）</option>
+        <option value="rbbb">右束支阻滞（RBBB）</option>
+      </select>
+    </div>
+
+    <div class="control">
+      <div class="row"><label for="hr">心率</label><span class="value"><span id="hrVal">75</span> bpm</span></div>
+      <input type="range" id="hr" min="30" max="200" step="1" value="75">
+      <div class="hint">改变 R-R 间期；心拍形态保持原始记录时长。</div>
+    </div>
+
+    <div class="control">
+      <div class="row"><label for="amp">幅度（Vpp）</label><span class="value"><span id="ampVal">3.00</span> Vpp</span></div>
+      <input type="range" id="amp" min="0.1" max="3.3" step="0.05" value="3">
+      <div class="hint">DAC 单端 0–3.3 V，直流偏置 1.65 V；幅度按所选节律的峰-峰值缩放，并以 1.65 V 为峰峰中心。1 Vpp → 1.15–2.15 V，3.3 Vpp → 0–3.3 V。</div>
+    </div>
+
+    <div class="control">
+      <div class="row"><label for="hum">50 Hz 工频干扰</label><span class="value"><span id="humVal">0.00</span> Vpp</span></div>
+      <input type="range" id="hum" min="0" max="3.3" step="0.05" value="0">
+      <div class="hint">在 ECG 上叠加 50.00 Hz 正弦（2 kSa/s，每周期 40 点）；与 ECG 幅度独立，总摆幅超过 0–3.3 V 会削顶。</div>
+    </div>
+
+    <div class="control">
+      <div class="button-row">
+        <button id="btnRun" class="active">输出：开</button>
+        <button id="btnStream" class="active">回传：开</button>
+      </div>
+      <div class="button-row" style="margin-top:10px">
+        <button id="btnClear">清空波形</button>
+        <button id="btnSync">同步参数</button>
+      </div>
+    </div>
+
+    <h2 style="margin-top:22px">设备</h2>
+    <div class="hint" id="deviceInfo">未连接。点击右上角「连接设备」选择 STM32 CDC 串口。</div>
+    <div class="warnbox" id="warn"></div>
+    <div class="log"><pre id="log">// 命令日志</pre></div>
+  </aside>
+
+  <section class="card monitor">
+    <div class="monitor-head">
+      <div class="stats">
+        <div class="stat"><div class="k">心率</div><div class="v"><span id="statHr">75</span> <small>bpm</small></div></div>
+        <div class="stat"><div class="k">幅度</div><div class="v"><span id="statAmp">3.00</span> <small>Vpp</small></div></div>
+        <div class="stat"><div class="k">节律</div><div class="v" style="font-size:14px" id="statRhythm">正常</div></div>
+        <div class="stat"><div class="k">工频</div><div class="v"><span id="statHum">0.00</span> <small>Vpp</small></div></div>
+        <div class="stat"><div class="k">采样</div><div class="v">400 <small>Sa/s</small></div></div>
+      </div>
+      <div class="pill" id="streamPill">等待数据</div>
+    </div>
+    <canvas id="ecg" width="1000" height="430"></canvas>
+    <div class="monitor-foot">
+      <span>显示窗口 6 s · 走纸 25 mm/s 等效</span>
+      <span id="fpsLabel">—</span>
+    </div>
+  </section>
+</main>
+
+<footer>
+  心拍模板来自 MIT-BIH Arrhythmia Database v1.0.0（PhysioNet），
+  许可 ODC-BY 1.0。Moody GB, Mark RG. <i>The impact of the MIT-BIH Arrhythmia Database.</i>
+  IEEE Eng in Med and Biol 20(3):45-50 (2001). DOI 10.1109/51.932724 ·
+  <a href="https://physionet.org/content/mitdb/1.0.0/" target="_blank" rel="noreferrer">physionet.org/content/mitdb</a><br>
+  用 Chrome / Edge 直接打开本文件即可连接设备，不需要本地服务器；若浏览器限制 file://，再运行 <code>python tools/serve_webui.py</code> 作为备选。<br>
+  DAC 输出：0–3.3 V 单端，中心 1.65 V；网页纵轴直接显示 PA4 电压。
+</footer>
+
+<script>
+(() => {
+  "use strict";
+
+  const ECG_FS = 400;            // telemetry samples per second
+  const WINDOW_S = 6;
+  const CAPACITY = ECG_FS * 20;  // 20 s ring buffer
+  const DAC_FULL_SCALE_V = 3.3;  // DAC reference: 0..3.3 V
+
+  const els = {
+    canvas: document.getElementById("ecg"),
+    dot: document.getElementById("dot"),
+    portLabel: document.getElementById("portLabel"),
+    btnConnect: document.getElementById("btnConnect"),
+    rhythm: document.getElementById("rhythm"),
+    rhythmLabel: document.getElementById("rhythmLabel"),
+    hr: document.getElementById("hr"),
+    hrVal: document.getElementById("hrVal"),
+    amp: document.getElementById("amp"),
+    ampVal: document.getElementById("ampVal"),
+    hum: document.getElementById("hum"),
+    humVal: document.getElementById("humVal"),
+    statHum: document.getElementById("statHum"),
+    btnRun: document.getElementById("btnRun"),
+    btnStream: document.getElementById("btnStream"),
+    btnClear: document.getElementById("btnClear"),
+    btnSync: document.getElementById("btnSync"),
+    statHr: document.getElementById("statHr"),
+    statAmp: document.getElementById("statAmp"),
+    statRhythm: document.getElementById("statRhythm"),
+    streamPill: document.getElementById("streamPill"),
+    deviceInfo: document.getElementById("deviceInfo"),
+    warn: document.getElementById("warn"),
+    log: document.getElementById("log"),
+    fpsLabel: document.getElementById("fpsLabel"),
+  };
+
+  const RHYTHM_NAMES = {
+    normal: "正常", bigeminy: "二联律", trigeminy: "三联律", couplet: "成对 PVC",
+    vt: "VT", afib: "AFib", lbbb: "LBBB", rbbb: "RBBB",
+  };
+  const RHYTHM_FULL = {
+    normal: "正常窦性", bigeminy: "PVC 二联律", trigeminy: "PVC 三联律",
+    couplet: "PVC 成对", vt: "室性心动过速", afib: "心房颤动",
+    lbbb: "左束支阻滞", rbbb: "右束支阻滞",
+  };
+
+  const state = {
+    port: null, reader: null, writer: null, reading: false,
+    connected: false, run: true, streaming: true,
+    amp: 3.0, hum: 0.0, hr: 75, rhythm: "normal",
+    samples: new Float32Array(CAPACITY),
+    head: 0, count: 0,
+    lastRx: 0, lastDraw: 0, frames: 0,
+    writeChain: Promise.resolve(),
+  };
+
+  function logLine(text, cls) {
+    const pre = els.log;
+    const line = document.createElement("span");
+    if (cls) line.className = cls;
+    line.textContent = text + "\n";
+    pre.appendChild(line);
+    while (pre.childNodes.length > 120) pre.removeChild(pre.firstChild);
+    pre.scrollTop = pre.scrollHeight;
+  }
+
+  function showWarn(msg) {
+    els.warn.textContent = msg;
+    els.warn.classList.add("show");
+  }
+  function clearWarn() { els.warn.classList.remove("show"); }
+
+  function updateStats() {
+    els.statHr.textContent = String(Math.round(state.hr));
+    els.statAmp.textContent = Number(state.amp).toFixed(2);
+    els.statHum.textContent = Number(state.hum).toFixed(2);
+    els.statRhythm.textContent = RHYTHM_NAMES[state.rhythm] || state.rhythm;
+    els.hrVal.textContent = String(Math.round(state.hr));
+    els.ampVal.textContent = Number(state.amp).toFixed(2);
+    els.humVal.textContent = Number(state.hum).toFixed(2);
+    els.rhythmLabel.textContent = RHYTHM_FULL[state.rhythm] || state.rhythm;
+    els.btnRun.textContent = state.run ? "输出：开" : "输出：关";
+    els.btnRun.classList.toggle("active", state.run);
+    els.btnStream.textContent = state.streaming ? "回传：开" : "回传：关";
+    els.btnStream.classList.toggle("active", state.streaming);
+  }
+
+  // ---------------- Web Serial ----------------
+  const textEncoder = new TextEncoder();
+  const textDecoder = new TextDecoder();
+
+  async function send(cmd) {
+    if (!state.writer) return false;
+    const writer = state.writer;
+    const data = textEncoder.encode(cmd + "\r\n");
+    // Serialize writes: Web Serial allows only one pending write at a time.
+    state.writeChain = state.writeChain
+      .catch(() => {})
+      .then(() => writer.write(data));
+    try {
+      await state.writeChain;
+      logLine("> " + cmd, "cmd");
+      return true;
+    } catch (err) {
+      logLine("! 发送失败: " + err.message, "err");
+      return false;
+    }
+  }
+
+  async function connect() {
+    clearWarn();
+    if (!("serial" in navigator)) {
+      showWarn("当前浏览器不支持 Web Serial。请使用桌面版 Chrome 或 Edge 直接打开本文件；file:// 即可，不需要本地服务器。");
+      return;
+    }
+    try {
+      const port = await navigator.serial.requestPort();
+      await port.open({ baudRate: 115200, bufferSize: 4096 });
+      state.port = port;
+      state.writer = port.writable.getWriter();
+      state.connected = true;
+      state.reading = true;
+      els.dot.classList.add("on");
+      els.btnConnect.textContent = "断开";
+      const info = port.getInfo();
+      const usb = [info.usbVendorId, info.usbProductId].filter(v => v !== undefined)
+        .map(v => "0x" + Number(v).toString(16).padStart(4, "0")).join(":");
+      els.portLabel.textContent = usb ? "已连接 " + usb : "已连接";
+      els.deviceInfo.textContent = "USB CDC 已打开。正在读取设备信息…";
+      logLine("// 已打开串口 " + (usb || ""));
+      send("INFO");
+      send("SET AMP " + Number(state.amp).toFixed(2));
+      send("SET HUM " + Number(state.hum).toFixed(2));
+      send("SET HR " + Number(state.hr).toFixed(0));
+      send("SET RHYTHM " + state.rhythm);
+      send("SET RUN " + (state.run ? "1" : "0"));
+      send("SET STREAM " + (state.streaming ? "1" : "0"));
+      send("GET");
+      readLoop(port);
+    } catch (err) {
+      if (err && err.name === "NotFoundError") {
+        logLine("// 用户取消选择串口");
+      } else {
+        showWarn("连接失败：" + (err.message || err));
+        logLine("! 连接失败: " + (err.message || err), "err");
+      }
+    }
+  }
+
+  async function disconnect() {
+    state.reading = false;
+    try { if (state.reader) await state.reader.cancel(); } catch (_) {}
+    try { if (state.writer) state.writer.releaseLock(); } catch (_) {}
+    try { if (state.port) await state.port.close(); } catch (_) {}
+    state.reader = null; state.writer = null; state.port = null;
+    state.connected = false;
+    els.dot.classList.remove("on");
+    els.btnConnect.textContent = "连接设备";
+    els.portLabel.textContent = "未连接";
+    els.streamPill.textContent = "等待数据";
+    els.deviceInfo.textContent = "未连接。";
+    logLine("// 串口已断开");
+  }
+
+  async function readLoop(port) {
+    while (state.reading && port.readable) {
+      let reader;
+      try {
+        reader = port.readable.getReader();
+        state.reader = reader;
+        let buffer = "";
+        while (state.reading) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          state.lastRx = performance.now();
+          buffer += textDecoder.decode(value, { stream: true });
+          let idx;
+          while ((idx = buffer.indexOf("\n")) >= 0) {
+            const line = buffer.slice(0, idx).replace(/\r$/, "");
+            buffer = buffer.slice(idx + 1);
+            handleLine(line);
+          }
+          if (buffer.length > 8192) buffer = buffer.slice(-4096);
+        }
+      } catch (err) {
+        if (state.reading) logLine("! 读取错误: " + err.message, "err");
+      } finally {
+        if (reader) { try { reader.releaseLock(); } catch (_) {} }
+      }
+      if (state.reading) await new Promise(r => setTimeout(r, 120));
+    }
+    if (state.connected) disconnect();
+  }
+
+  function handleLine(line) {
+    if (!line) return;
+    if (line.startsWith("W,")) {
+      const parts = line.split(",");
+      els.streamPill.textContent = "接收中";
+      for (let i = 1; i < parts.length; i++) {
+        const raw = parseInt(parts[i], 10);
+        if (!Number.isFinite(raw)) continue;
+        pushSample(raw / 4095 * DAC_FULL_SCALE_V);
+      }
+      return;
+    }
+    if (line.startsWith("OK")) {
+      logLine("< " + line);
+      parseStatus(line);
+      return;
+    }
+    if (line.startsWith("ERR")) {
+      logLine("< " + line, "err");
+      return;
+    }
+    logLine("< " + line);
+  }
+
+  function parseStatus(line) {
+    const m = line.match(/^OK\s+(.*)$/);
+    if (!m) return;
+    const body = m[1];
+    if (body.includes("ECG-Gen")) {
+      els.deviceInfo.textContent = "ECG-Gen · " + body.replace(/^ECG-Gen\s*/, "");
+      return;
+    }
+    const kv = {};
+    for (const token of body.split(/\s+/)) {
+      const eq = token.indexOf("=");
+      if (eq > 0) kv[token.slice(0, eq)] = token.slice(eq + 1);
+    }
+    if (kv.hr !== undefined) {
+      const hr = parseFloat(kv.hr);
+      if (Number.isFinite(hr)) { state.hr = hr; els.hr.value = String(hr); }
+    }
+    if (kv.amp !== undefined) {
+      const amp = parseFloat(kv.amp);
+      if (Number.isFinite(amp)) { state.amp = amp; els.amp.value = String(amp); }
+    }
+    if (kv.hum !== undefined) {
+      const hum = parseFloat(kv.hum);
+      if (Number.isFinite(hum)) { state.hum = hum; els.hum.value = String(hum); }
+    }
+    if (kv.rhythm) { state.rhythm = kv.rhythm; els.rhythm.value = kv.rhythm; }
+    if (kv.run !== undefined) state.run = kv.run === "1";
+    if (kv.stream !== undefined) state.streaming = kv.stream === "1";
+    updateStats();
+  }
+
+  // ---------------- waveform ring buffer ----------------
+  function pushSample(volts) {
+    if (!Number.isFinite(volts)) volts = 0;
+    state.samples[state.head] = volts;
+    state.head = (state.head + 1) % CAPACITY;
+    if (state.count < CAPACITY) state.count++;
+  }
+
+  function clearWave() {
+    state.head = 0;
+    state.count = 0;
+    state.samples.fill(0);
+  }
+
+  // ---------------- canvas rendering ----------------
+  const canvas = els.canvas;
+  const ctx = canvas.getContext("2d");
+
+  function resizeCanvas() {
+    const dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
+    const rect = canvas.getBoundingClientRect();
+    const w = Math.max(640, Math.round(rect.width * dpr));
+    const h = Math.round((rect.width * 0.43) * dpr);
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+    }
+  }
+
+  function draw() {
+    resizeCanvas();
+    const W = canvas.width, H = canvas.height;
+    const padL = 56, padR = 16, padT = 18, padB = 34;
+    const plotW = W - padL - padR;
+    const plotH = H - padT - padB;
+    const V_FULL = DAC_FULL_SCALE_V;          // 0..3.3 V single-ended
+    const pxPerSec = plotW / WINDOW_S;
+    const pxPerVolt = plotH / V_FULL;
+    const yOf = (v) => padT + plotH - v * pxPerVolt;
+
+    // paper
+    ctx.fillStyle = "#fffafa";
+    ctx.fillRect(0, 0, W, H);
+
+    // grid: small 0.04 s / 0.1 V, major 0.2 s / 0.5 V
+    ctx.lineWidth = Math.max(1, W / 2000);
+    const smallDx = pxPerSec * 0.04;
+    for (let x = padL, i = 0; x <= W - padR; x += smallDx, i++) {
+      ctx.strokeStyle = (i % 5 === 0) ? "#e59a9a" : "#f3caca";
+      ctx.beginPath(); ctx.moveTo(x, padT); ctx.lineTo(x, padT + plotH); ctx.stroke();
+    }
+    for (let v = 0; v <= V_FULL + 1e-6; v += 0.1) {
+      const major = Math.abs(v / 0.5 - Math.round(v / 0.5)) < 1e-6;
+      ctx.strokeStyle = major ? "#e59a9a" : "#f3caca";
+      ctx.beginPath(); ctx.moveTo(padL, yOf(v)); ctx.lineTo(padL + plotW, yOf(v)); ctx.stroke();
+    }
+
+    // axes labels
+    ctx.fillStyle = "#8a5b5b";
+    ctx.font = `${Math.round(11 * (W / 1000) + 2)}px "Segoe UI", "Microsoft YaHei", sans-serif`;
+    ctx.textAlign = "right"; ctx.textBaseline = "middle";
+    for (let v = 0; v <= 3.0 + 1e-6; v += 0.5) {
+      ctx.fillText(v.toFixed(1), padL - 8, yOf(v));
+    }
+    ctx.fillText("3.3", padL - 8, padT + 1);
+    ctx.textAlign = "center"; ctx.textBaseline = "top";
+    for (let s = 0; s <= WINDOW_S; s++) {
+      const x = padL + plotW - s * pxPerSec;
+      ctx.textAlign = s === 0 ? "right" : (s === WINDOW_S ? "left" : "center");
+      ctx.fillText(s === 0 ? "现在" : ("−" + s + "s"), x, padT + plotH + 8);
+    }
+    ctx.textAlign = "center";
+    ctx.save();
+    ctx.translate(14, padT + plotH / 2);
+    ctx.rotate(-Math.PI / 2);
+    ctx.textAlign = "center";
+    ctx.fillText("V", 0, 0);
+    ctx.restore();
+
+    // trace (oldest -> newest, right aligned)
+    const n = Math.min(state.count, ECG_FS * WINDOW_S);
+    if (n > 1) {
+      ctx.beginPath();
+      ctx.lineWidth = Math.max(1.6, W / 520);
+      ctx.lineJoin = "round";
+      ctx.lineCap = "round";
+      ctx.strokeStyle = "#b3261e";
+      let first = true;
+      for (let i = 0; i < n; i++) {
+        const idx = (state.head - n + i + CAPACITY * 4) % CAPACITY;
+        const volts = state.samples[idx];
+        const x = padL + plotW - (n - 1 - i) * (pxPerSec / ECG_FS);
+        const y = yOf(volts);
+        if (first) { ctx.moveTo(x, y); first = false; } else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+
+      // newest point
+      const lastIdx = (state.head - 1 + CAPACITY * 4) % CAPACITY;
+      const lastV = state.samples[lastIdx];
+      ctx.fillStyle = "#4ec9a8";
+      ctx.beginPath();
+      ctx.arc(padL + plotW, yOf(lastV), Math.max(2, W / 400), 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // live badge
+    ctx.fillStyle = "rgba(15,23,32,.78)";
+    ctx.fillRect(padL + 10, padT + 10, 118, 26);
+    ctx.fillStyle = state.connected ? "#4ec9a8" : "#93a4b5";
+    ctx.font = `${Math.round(12 * (W / 1000) + 2)}px "Segoe UI", "Microsoft YaHei", sans-serif`;
+    ctx.textAlign = "left"; ctx.textBaseline = "middle";
+    ctx.fillText(state.connected ? "● LIVE 400 Sa/s" : "○ 未连接", padL + 20, padT + 23);
+  }
+
+  function drawLoop(ts) {
+    draw();
+    state.frames++;
+    if (ts - state.lastDraw > 1000) {
+      els.fpsLabel.textContent = "显示 " + Math.round(state.frames * 1000 / (ts - state.lastDraw)) + " fps";
+      state.lastDraw = ts;
+      state.frames = 0;
+    }
+    requestAnimationFrame(drawLoop);
+  }
+
+  // ---------------- UI events ----------------
+  let hrTimer = 0, ampTimer = 0, humTimer = 0;
+
+  els.btnConnect.addEventListener("click", () => {
+    if (state.connected) disconnect(); else connect();
+  });
+
+  els.rhythm.addEventListener("change", () => {
+    state.rhythm = els.rhythm.value;
+    updateStats();
+    send("SET RHYTHM " + state.rhythm);
+  });
+
+  els.hr.addEventListener("input", () => {
+    state.hr = Number(els.hr.value);
+    updateStats();
+    clearTimeout(hrTimer);
+    hrTimer = setTimeout(() => send("SET HR " + state.hr.toFixed(0)), 90);
+  });
+
+  els.amp.addEventListener("input", () => {
+    state.amp = Number(els.amp.value);
+    updateStats();
+    clearTimeout(ampTimer);
+    ampTimer = setTimeout(() => send("SET AMP " + state.amp.toFixed(2)), 90);
+  });
+
+  els.hum.addEventListener("input", () => {
+    state.hum = Number(els.hum.value);
+    updateStats();
+    clearTimeout(humTimer);
+    humTimer = setTimeout(() => send("SET HUM " + state.hum.toFixed(2)), 90);
+  });
+
+  els.btnRun.addEventListener("click", () => {
+    state.run = !state.run;
+    updateStats();
+    send("SET RUN " + (state.run ? "1" : "0"));
+  });
+
+  els.btnStream.addEventListener("click", () => {
+    state.streaming = !state.streaming;
+    updateStats();
+    els.streamPill.textContent = state.streaming ? "等待数据" : "回传已暂停";
+    send("SET STREAM " + (state.streaming ? "1" : "0"));
+  });
+
+  els.btnClear.addEventListener("click", clearWave);
+
+  els.btnSync.addEventListener("click", () => {
+    send("SET AMP " + Number(state.amp).toFixed(2));
+    send("SET HUM " + Number(state.hum).toFixed(2));
+    send("SET HR " + Number(state.hr).toFixed(0));
+    send("SET RHYTHM " + state.rhythm);
+    send("SET RUN " + (state.run ? "1" : "0"));
+    send("SET STREAM " + (state.streaming ? "1" : "0"));
+    send("GET");
+  });
+
+  window.addEventListener("pagehide", () => { if (state.connected) disconnect(); });
+
+  if (!("serial" in navigator)) {
+    showWarn("此浏览器不支持 Web Serial。请用桌面版 Chrome 或 Edge 直接打开本文件（无需服务器）。");
+    els.btnConnect.disabled = true;
+  }
+
+  updateStats();
+  requestAnimationFrame(drawLoop);
+
+  // Test/preview hook, enabled with ?debug=1. Not needed for normal use.
+  if (new URLSearchParams(location.search).has("debug")) {
+    window.__ecgDebug = { pushSample, clearWave, state, updateStats };
+  }
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,21 @@
+# ---- Keil MDK: build output and per-user state ----
+MDK-ARM/ECG-Gen/
+MDK-ARM/*.uvguix.*
+MDK-ARM/build.log
+MDK-ARM/*.lst
+*.uvguix.*
+
+# ---- Python ----
+__pycache__/
+*.pyc
+.venv/
+
+# ---- local data cache (MIT-BIH; re-download with tools/fetch_mitdb.py) ----
+data/mitdb/
+
+# ---- native test build output ----
+tests/**/build/
+
+# ---- editors / agent worktrees ----
+.vscode/
+.claude/
