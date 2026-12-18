@@ -37,12 +37,14 @@ INPUTS = [
     # suite links it with the PC board backend (drawing is never exercised
     # here, the UI tests do that).
     ROOT / "App" / "Src" / "ui.c",
+    ROOT / "App" / "Src" / "ui_zh_font.c",
     ROOT / "App" / "Drv" / "LCD" / "lcdfont.c",
     ROOT / "tests" / "ui" / "pcboard.c",
     ROOT / "App" / "Inc" / "ecg_engine.h",
     ROOT / "App" / "Inc" / "ecg_templates.h",
     ROOT / "App" / "Inc" / "ecg_proto.h",
     ROOT / "App" / "Inc" / "ui.h",
+    ROOT / "App" / "Inc" / "ui_zh_font.h",
     ROOT / "App" / "Inc" / "board.h",
     ROOT / "tests" / "stubs" / "main.h",
     ROOT / "tests" / "stubs" / "dac.h",
@@ -66,7 +68,8 @@ def build(force: bool = False) -> bool:
         f'/I tests\\stubs /I App\\Inc /I App\\Drv\\LCD '
         f'/Fe:tests\\engine\\build\\ecgtest.dll /Fo:tests\\engine\\build\\ '
         f'tests\\shim.c App\\Src\\ecg_templates.c App\\Src\\ecg_proto.c '
-        f'App\\Src\\ui.c App\\Drv\\LCD\\lcdfont.c tests\\ui\\pcboard.c'
+        f'App\\Src\\ui.c App\\Src\\ui_zh_font.c App\\Drv\\LCD\\lcdfont.c '
+        f'tests\\ui\\pcboard.c'
     )
     r = subprocess.run(cmd, shell=True, cwd=str(ROOT), capture_output=True,
                        text=True, encoding="mbcs", errors="replace")

@@ -409,7 +409,8 @@ def check_generated(cfg):
         fail("MDK project: group 'Application/User/App' is missing after regeneration")
     else:
         for src in ("../App/Src/ecg_engine.c", "../App/Src/ecg_proto.c",
-                    "../App/Src/ecg_templates.c", "../App/Src/ui.c"):
+                    "../App/Src/ecg_templates.c", "../App/Src/ui.c",
+                    "../App/Src/ui_zh_font.c"):
             if f"<FilePath>{src}</FilePath>" not in app_group.group(1):
                 fail(f"MDK project: group 'Application/User/App' does not contain {src}")
 

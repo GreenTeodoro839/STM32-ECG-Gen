@@ -1680,6 +1680,11 @@
               <FileType>1</FileType>
               <FilePath>../App/Src/ui.c</FilePath>
             </File>
+            <File>
+              <FileName>ui_zh_font.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../App/Src/ui_zh_font.c</FilePath>
+            </File>
           </Files>
         </Group>
         <Group>

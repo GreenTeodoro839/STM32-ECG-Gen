@@ -3,7 +3,9 @@
  *
  * LCD    ST7789 240x240 on SPI5 (App/Drv/LCD, ported from ECG-IoT)
  * keypad 4x4 matrix on the CH455 (App/Drv/CH455 + App/Drv/IIC, ported)
- * keys   KEY1 = PG6 (active low), KEY2 = PG7 (unused)
+ * keys   KEY1 = PG6 (right, KEY17 on the silkscreen, '+') -> BOARD_KEY_PLUS (18)
+ *        KEY2 = PG7 (left,  KEY18 on the silkscreen, '-') -> BOARD_KEY_MINUS (17)
+ *        both active low with internal pull-up (see Core/Src/gpio.c)
  *
  * CH455 key handling: the chip raises INT# (PC13, falling edge, EXTI15_10)
  * only when a key is *pressed*; it latches the key code until the key code
@@ -14,6 +16,11 @@
  * BOARD_KEY_POLL_MS milliseconds to detect the release.  All I2C traffic
  * happens in main-loop context (Board_Key_Get / Board_Seg_Show), never in
  * the EXTI handler.
+ *
+ * Matrix and independent key events are pushed into a small ring buffer in
+ * the order they are detected; Board_Key_Get() returns one event per call
+ * (0 when there is none), so a release followed by a new press is never
+ * lost.  The independent keys are debounced for 20 ms each.
  */
 #include "board.h"
 
@@ -23,8 +30,41 @@
 #include "lcd.h"
 #include "myiic.h"
 
-#define BOARD_KEY_POLL_MS   5u      /* held-key re-read period */
-#define BOARD_KEY1_DEBOUNCE_MS 20u
+#define BOARD_KEY_POLL_MS       5u      /* held-key re-read period          */
+#define BOARD_IND_DEBOUNCE_MS   20u     /* independent key debounce time    */
+#define BOARD_KEY_QUEUE_LEN     8u
+
+/* ---- event queue (main-loop context only) ------------------------------- */
+static uint8_t s_evq[BOARD_KEY_QUEUE_LEN];
+static uint8_t s_evq_head;              /* next event to return             */
+static uint8_t s_evq_count;             /* number of queued events          */
+
+static void evq_reset(void)
+{
+    s_evq_head = 0u;
+    s_evq_count = 0u;
+}
+
+static void evq_push(uint8_t ev)
+{
+    uint8_t tail;
+
+    if (s_evq_count >= BOARD_KEY_QUEUE_LEN) return;     /* full: drop newest */
+    tail = (uint8_t)((s_evq_head + s_evq_count) % BOARD_KEY_QUEUE_LEN);
+    s_evq[tail] = ev;
+    s_evq_count++;
+}
+
+static uint8_t evq_pop(void)
+{
+    uint8_t ev;
+
+    if (s_evq_count == 0u) return BOARD_KEY_NONE;
+    ev = s_evq[s_evq_head];
+    s_evq_head = (uint8_t)((s_evq_head + 1u) % BOARD_KEY_QUEUE_LEN);
+    s_evq_count--;
+    return ev;
+}
 
 /* ---- keypad ------------------------------------------------------------ */
 static volatile uint8_t s_key_irq;      /* set by EXTI: INT# went low       */
@@ -40,10 +80,8 @@ void HAL_GPIO_EXTI_Callback(uint16_t gpio_pin)
     }
 }
 
-uint8_t Board_Key_Get(void)
+static void keypad_poll(uint32_t now)
 {
-    uint32_t now = HAL_GetTick();
-
     if (s_key_irq) {
         uint8_t k;
         uint32_t primask = __get_PRIMASK();
@@ -55,23 +93,19 @@ uint8_t Board_Key_Get(void)
         if (k >= 1u && k <= 16u) {
             if (s_held_key != 0u && s_held_key != k) {
                 /* Should not happen with one finger: report the old release
-                 * first, the new press is picked up on the next call. */
-                uint8_t rel = (uint8_t)(BOARD_KEY_RELEASE | s_held_key);
-                s_held_key = k;
-                s_held_poll_ms = now;
-                s_key_irq = 1u;
-                return rel;
+                 * first, then the new press. */
+                evq_push((uint8_t)(BOARD_KEY_RELEASE | s_held_key));
             }
             s_held_key = k;
             s_held_poll_ms = now;
-            return k;
+            evq_push(k);
+            return;
         }
         if (s_held_key != 0u) {
-            uint8_t rel = (uint8_t)(BOARD_KEY_RELEASE | s_held_key);
+            evq_push((uint8_t)(BOARD_KEY_RELEASE | s_held_key));
             s_held_key = 0u;
-            return rel;
         }
-        return BOARD_KEY_NONE;          /* stale INT or release code only */
+        return;                         /* stale INT or release code only */
     }
 
     /* Release detection: poll the key code while a key is held.  A read
@@ -82,36 +116,70 @@ uint8_t Board_Key_Get(void)
         s_held_poll_ms = now;
         k = CH455_Key_Read();
         if (k != s_held_key) {
-            uint8_t rel = (uint8_t)(BOARD_KEY_RELEASE | s_held_key);
-            s_held_key = 0u;
-            return rel;
+            evq_push((uint8_t)(BOARD_KEY_RELEASE | s_held_key));
+            if (k >= 1u && k <= 16u) {
+                /* A different key is down now: report its press as well. */
+                s_held_key = k;
+                evq_push(k);
+            } else {
+                s_held_key = 0u;
+            }
         }
     }
-    return BOARD_KEY_NONE;
 }
 
-/* ---- KEY1 button ------------------------------------------------------- */
-static uint8_t  s_k1_level;             /* last raw sample (1 = down)       */
-static uint32_t s_k1_level_ms;          /* time the raw sample last changed */
-static uint8_t  s_k1_stable;            /* debounced state                  */
+/* ---- independent keys (KEY1 = PG6, KEY2 = PG7, active low) -------------- */
+typedef struct {
+    GPIO_TypeDef *port;
+    uint16_t pin;
+    uint8_t  key;                       /* event key number (17 / 18)       */
+    uint8_t  raw;                       /* last raw sample (1 = down)       */
+    uint32_t raw_ms;                    /* time the raw sample last changed */
+    uint8_t  stable;                    /* debounced state (1 = down)       */
+} board_ind_key_t;
 
-uint8_t Board_Key1Pressed(void)
+static board_ind_key_t s_ind_keys[2];
+
+static void ind_key_reset(board_ind_key_t *k, GPIO_TypeDef *port, uint16_t pin,
+                          uint8_t key)
 {
-    uint32_t now = HAL_GetTick();
-    uint8_t level = (HAL_GPIO_ReadPin(KEY1_GPIO_Port, KEY1_Pin) == GPIO_PIN_RESET) ? 1u : 0u;
+    k->port = port;
+    k->pin = pin;
+    k->key = key;
+    k->raw = 0u;
+    k->raw_ms = 0u;
+    k->stable = 0u;
+}
 
-    if (level != s_k1_level) {
-        s_k1_level = level;
-        s_k1_level_ms = now;
+static void ind_key_poll(board_ind_key_t *k, uint32_t now)
+{
+    uint8_t level = (HAL_GPIO_ReadPin(k->port, k->pin) == GPIO_PIN_RESET) ? 1u : 0u;
+
+    if (level != k->raw) {
+        k->raw = level;
+        k->raw_ms = now;
     }
-    if (level != s_k1_stable &&
-        (uint32_t)(now - s_k1_level_ms) >= BOARD_KEY1_DEBOUNCE_MS) {
-        s_k1_stable = level;
+    if (level != k->stable &&
+        (uint32_t)(now - k->raw_ms) >= BOARD_IND_DEBOUNCE_MS) {
+        k->stable = level;
         if (level) {
-            return 1u;                  /* debounced press edge */
+            evq_push(k->key);           /* debounced press edge */
+        } else {
+            evq_push((uint8_t)(BOARD_KEY_RELEASE | k->key));
         }
     }
-    return 0u;
+}
+
+uint8_t Board_Key_Get(void)
+{
+    uint32_t now = HAL_GetTick();
+    uint8_t i;
+
+    keypad_poll(now);
+    for (i = 0u; i < 2u; i++) {
+        ind_key_poll(&s_ind_keys[i], now);
+    }
+    return evq_pop();
 }
 
 /* ---- 7-segment display -------------------------------------------------- */
@@ -143,10 +211,12 @@ void Board_Seg_Show(uint16_t value)
 /* ---- bring-up ----------------------------------------------------------- */
 void Board_Init(void)
 {
+    evq_reset();
     s_key_irq = 0u;
     s_held_key = 0u;
-    s_k1_level = 0u;
-    s_k1_stable = 0u;
+    s_held_poll_ms = 0u;
+    ind_key_reset(&s_ind_keys[0], KEY2_GPIO_Port, KEY2_Pin, BOARD_KEY_MINUS);
+    ind_key_reset(&s_ind_keys[1], KEY1_GPIO_Port, KEY1_Pin, BOARD_KEY_PLUS);
 
     delay_ms(100u);                     /* CH455 power-up settling (ECG-IoT) */
     IIC_Init();                         /* PC14 = SCL, PC15 = SDA */
@@ -156,6 +226,7 @@ void Board_Init(void)
     s_key_irq = 0u;
 
     LCD_Init();                         /* reset pulse + init sequence (~0.9 s) */
+    LCD_Clear(0x0000u);                 /* remove power-up snow / noise */
 }
 
 uint32_t Board_Millis(void)
@@ -194,4 +265,11 @@ void Board_Text(int16_t x, int16_t y, uint8_t size, uint16_t fg, uint16_t bg,
         x = (int16_t)(x + (int16_t)(size >> 1));
         str++;
     }
+}
+
+void Board_Glyph16(int16_t x, int16_t y, uint16_t fg, uint16_t bg,
+                   const uint8_t *bits32)
+{
+    if (bits32 == 0) return;
+    LCD_DrawBitmap(x, y, 16u, 16u, bits32, fg, bg, LCD_MODE_OPAQUE);
 }

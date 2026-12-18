@@ -1,10 +1,23 @@
 """Build and load the native UI test DLL (MSVC + ctypes).
 
 The DLL contains the real engine (App/Src/ecg_engine.c through tests/shim.c),
-the template tables, the protocol parser/hooks, App/Src/ui.c and the PC board
-backend tests/ui/pcboard.c, which implements board.h on a 240x240 RGB565
-canvas using the real LCD font table App/Drv/LCD/lcdfont.c.
+the template tables, the protocol parser/hooks, App/Src/ui.c, the generated
+Chinese string/glyph table App/Src/ui_zh_font.c and the PC board backend
+tests/ui/pcboard.c, which implements board.h on a 240x240 RGB565 canvas using
+the real LCD font table App/Drv/LCD/lcdfont.c plus 16x16 CJK glyphs.
 Build output goes to tests/ui/build/ (git-ignored).
+
+UI introspection notes:
+  pc_get_state(page, sel, editing) fills Host.state(); ``editing`` is kept as
+  an int 0/1 (the C flag) so assertions read like the protocol "UI" reply.
+  pc_peek_row(row, out30) fills 30 Unicode codepoint cells: a wide (CJK)
+  glyph's left cell holds its codepoint and the right cell holds
+  UI_CP_WIDE_CONT (0xFFFFFFFF).  Host.peek_cells() returns the raw 30 cells;
+  Host.peek_row() joins the visible characters (wide glyphs once).
+  inject_key()/inject_release() pass key numbers 1..18 through unchanged:
+  1..16 are the keypad matrix keys, 17 = BOARD_KEY_MINUS (left independent
+  key, silkscreen KEY18, '-') and 18 = BOARD_KEY_PLUS (right independent key,
+  silkscreen KEY17, '+').  Release 0 clears repeat/long-press tracking.
 """
 from __future__ import annotations
 
@@ -29,6 +42,7 @@ TPL_NAMES = ["normal", "pvc", "lbbb", "rbbb"]
 
 W = 240
 H = 240
+WIDE_CONT = 0xFFFFFFFF
 
 INPUTS = [
     ROOT / "tests" / "shim.c",
@@ -37,11 +51,13 @@ INPUTS = [
     ROOT / "App" / "Src" / "ecg_templates.c",
     ROOT / "App" / "Src" / "ecg_proto.c",
     ROOT / "App" / "Src" / "ui.c",
+    ROOT / "App" / "Src" / "ui_zh_font.c",
     ROOT / "App" / "Drv" / "LCD" / "lcdfont.c",
     ROOT / "App" / "Inc" / "ecg_engine.h",
     ROOT / "App" / "Inc" / "ecg_templates.h",
     ROOT / "App" / "Inc" / "ecg_proto.h",
     ROOT / "App" / "Inc" / "ui.h",
+    ROOT / "App" / "Inc" / "ui_zh_font.h",
     ROOT / "App" / "Inc" / "board.h",
     ROOT / "App" / "Drv" / "LCD" / "lcdfont.h",
     ROOT / "tests" / "stubs" / "main.h",
@@ -66,7 +82,8 @@ def build(force: bool = False) -> bool:
         f'/I tests\\stubs /I App\\Inc /I App\\Drv\\LCD '
         f'/Fe:tests\\ui\\build\\uitest.dll /Fo:tests\\ui\\build\\ '
         f'tests\\shim.c App\\Src\\ecg_templates.c App\\Src\\ecg_proto.c '
-        f'App\\Src\\ui.c App\\Drv\\LCD\\lcdfont.c tests\\ui\\pcboard.c'
+        f'App\\Src\\ui.c App\\Src\\ui_zh_font.c App\\Drv\\LCD\\lcdfont.c '
+        f'tests\\ui\\pcboard.c'
     )
     r = subprocess.run(cmd, shell=True, cwd=str(ROOT), capture_output=True,
                        text=True, encoding="mbcs", errors="replace")
@@ -86,7 +103,7 @@ class Host:
         L = self.lib
         p16 = ctypes.POINTER(ctypes.c_uint16)
         p8 = ctypes.POINTER(ctypes.c_uint8)
-        pc = ctypes.POINTER(ctypes.c_char)
+        p32 = ctypes.POINTER(ctypes.c_uint32)
         f = ctypes.c_float
         u8 = ctypes.c_uint8
         u16 = ctypes.c_uint16
@@ -133,16 +150,15 @@ class Host:
         L.pc_ui_task.argtypes = []
         L.pc_inject_key.argtypes = [u8]
         L.pc_inject_release.argtypes = [u8]
-        L.pc_get_state.argtypes = [p8, p8, p8, p8]
+        L.pc_get_state.argtypes = [p8, p8, p8]
         L.pc_busy.restype = u8
         L.pc_clipping.restype = u8
         L.pc_budget_bytes.restype = u32
         L.pc_max_call_bytes.restype = u32
-        L.pc_peek_row.argtypes = [u8, pc]
+        L.pc_peek_row.argtypes = [u8, p32]
         L.pc_peek_row.restype = u8
         L.pc_set_time.argtypes = [u32]
         L.pc_get_time.restype = u32
-        L.pc_key1_event.argtypes = []
         L.pc_seg_value.restype = u16
         L.pc_seg_updates.restype = u32
         L.pc_canvas.restype = p16
@@ -263,9 +279,11 @@ class Host:
         return n
 
     def inject_key(self, key: int) -> None:
+        """Queue a key press: 1..16 matrix keys, 17='-' (MINUS), 18='+' (PLUS)."""
         self.lib.pc_inject_key(int(key))
 
     def inject_release(self, key: int) -> None:
+        """Queue a key release: 1..18, or 0 to clear repeat/long-press state."""
         self.lib.pc_inject_release(int(key))
 
     def tap(self, key: int, pump: bool = True) -> None:
@@ -275,22 +293,18 @@ class Host:
         if pump:
             self.pump()
 
-    def key1(self) -> None:
-        self.lib.pc_key1_event()
-        self.pump()
-
     def set_time(self, ms: int) -> None:
         self.lib.pc_set_time(int(ms) & 0xFFFFFFFF)
 
     def state(self) -> dict:
-        page, sel, slot, field = ctypes.c_uint8(), ctypes.c_uint8(), ctypes.c_uint8(), ctypes.c_uint8()
+        """UI state; 'editing' is the C flag as int 0/1."""
+        page, sel, editing = ctypes.c_uint8(), ctypes.c_uint8(), ctypes.c_uint8()
         self.lib.pc_get_state(ctypes.byref(page), ctypes.byref(sel),
-                              ctypes.byref(slot), ctypes.byref(field))
+                              ctypes.byref(editing))
         return {
-            "page": "seq" if page.value else "main",
+            "page": "help" if page.value else "main",
             "sel": sel.value,
-            "slot": slot.value,
-            "field": "ms" if field.value else "tpl",
+            "editing": int(editing.value),
         }
 
     def busy(self) -> bool:
@@ -305,12 +319,20 @@ class Host:
     def max_call_bytes(self) -> int:
         return int(self.lib.pc_max_call_bytes())
 
-    def peek_row(self, row: int) -> str:
-        buf = ctypes.create_string_buffer(32)
-        ok = self.lib.pc_peek_row(int(row), buf)
+    def peek_cells(self, row: int) -> list[int]:
+        """Raw 30 codepoint cells of main-page row 0..14 (WIDE_CONT for the
+        right half of a 16x16 CJK glyph)."""
+        arr = (ctypes.c_uint32 * 30)()
+        ok = self.lib.pc_peek_row(int(row), arr)
         if not ok:
             raise ValueError(row)
-        return buf.value.decode("ascii")
+        return [int(v) for v in arr]
+
+    def peek_row(self, row: int) -> str:
+        """Visible text of main-page row 0..14: 30 cells decoded to a string,
+        skipping wide continuation cells so every CJK character appears once."""
+        return "".join(chr(cp) for cp in self.peek_cells(row)
+                       if cp != WIDE_CONT)
 
     def seg_value(self) -> int:
         return int(self.lib.pc_seg_value())
