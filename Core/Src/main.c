@@ -20,6 +20,7 @@
 #include "main.h"
 #include "dac.h"
 #include "dma.h"
+#include "spi.h"
 #include "tim.h"
 #include "usb_device.h"
 #include "gpio.h"
@@ -95,6 +96,7 @@ int main(void)
   MX_DAC_Init();
   MX_TIM6_Init();
   MX_USB_DEVICE_Init();
+  MX_SPI5_Init();
   /* USER CODE BEGIN 2 */
   EcgEngine_Init();
   EcgProto_Init();

@@ -1,0 +1,43 @@
+config load "@PROJECT_DIR@\ECG-Gen.ioc"
+set pin "PH6" SPI5_SCK
+set pin "PF9" SPI5_MOSI
+set gpio parameters PH6 GPIO_PuPd GPIO_PULLUP
+set gpio parameters PF9 GPIO_PuPd GPIO_PULLUP
+set mode SPI5 "Transmit Only Master"
+set ip parameters SPI5 "BaudRatePrescaler" "SPI_BAUDRATEPRESCALER_4"
+set ip parameters SPI5 "CalculateBaudRate" "21.0 MBits/s"
+set pin "PH7" GPIO_Output
+set gpio parameters PH7 GPIO_Label LCD_DC
+set gpio parameters PH7 GPIO_PuPd GPIO_PULLUP
+set gpio parameters PH7 GPIO_Speed GPIO_SPEED_FREQ_VERY_HIGH
+set gpio parameters PH7 PinState GPIO_PIN_SET
+set pin "PH13" GPIO_Output
+set gpio parameters PH13 GPIO_Label LCD_RST
+set gpio parameters PH13 GPIO_PuPd GPIO_PULLUP
+set gpio parameters PH13 GPIO_Speed GPIO_SPEED_FREQ_VERY_HIGH
+set gpio parameters PH13 PinState GPIO_PIN_RESET
+set pin "PC13" GPIO_EXTI13
+set gpio parameters PC13 GPIO_Label CH455_INT
+set gpio parameters PC13 GPIO_ModeDefaultEXTI GPIO_MODE_IT_FALLING
+set gpio parameters PC13 GPIO_PuPd GPIO_PULLUP
+set pin "PC14/OSC32_IN" GPIO_Output
+set gpio parameters "PC14/OSC32_IN" GPIO_Label CH455_SCL
+set gpio parameters "PC14/OSC32_IN" GPIO_PuPd GPIO_PULLUP
+set gpio parameters "PC14/OSC32_IN" GPIO_Speed GPIO_SPEED_FREQ_LOW
+set gpio parameters "PC14/OSC32_IN" PinState GPIO_PIN_RESET
+set pin "PC15/OSC32_OUT" GPIO_Output
+set gpio parameters "PC15/OSC32_OUT" GPIO_Label CH455_SDA
+set gpio parameters "PC15/OSC32_OUT" GPIO_PuPd GPIO_PULLUP
+set gpio parameters "PC15/OSC32_OUT" GPIO_Speed GPIO_SPEED_FREQ_LOW
+set gpio parameters "PC15/OSC32_OUT" PinState GPIO_PIN_RESET
+set pin "PG6" GPIO_Input
+set gpio parameters PG6 GPIO_Label KEY1
+set gpio parameters PG6 GPIO_PuPd GPIO_PULLUP
+set pin "PG7" GPIO_Input
+set gpio parameters PG7 GPIO_Label KEY2
+set gpio parameters PG7 GPIO_PuPd GPIO_PULLUP
+NVIC enable "EXTI15_10_IRQn"
+NVIC set_priority "EXTI15_10_IRQn" 1
+NVIC set_subpriority "EXTI15_10_IRQn" 0
+project generate
+exit

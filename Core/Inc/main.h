@@ -57,6 +57,21 @@ void Error_Handler(void);
 /* USER CODE END EFP */
 
 /* Private defines -----------------------------------------------------------*/
+#define CH455_INT_Pin GPIO_PIN_13
+#define CH455_INT_GPIO_Port GPIOC
+#define CH455_INT_EXTI_IRQn EXTI15_10_IRQn
+#define CH455_SCL_Pin GPIO_PIN_14
+#define CH455_SCL_GPIO_Port GPIOC
+#define CH455_SDA_Pin GPIO_PIN_15
+#define CH455_SDA_GPIO_Port GPIOC
+#define LCD_DC_Pin GPIO_PIN_7
+#define LCD_DC_GPIO_Port GPIOH
+#define KEY1_Pin GPIO_PIN_6
+#define KEY1_GPIO_Port GPIOG
+#define KEY2_Pin GPIO_PIN_7
+#define KEY2_GPIO_Port GPIOG
+#define LCD_RST_Pin GPIO_PIN_13
+#define LCD_RST_GPIO_Port GPIOH
 
 /* USER CODE BEGIN Private defines */
 
