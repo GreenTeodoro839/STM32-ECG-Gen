@@ -16,10 +16,12 @@
     --accent: #4ec9a8;
     --accent-2: #f0b45a;
     --danger: #ef6b6b;
+    --blue: #6ea8fe;
     --paper: #fffafa;
     --grid: #f3caca;
     --grid-major: #e59a9a;
     --trace: #b3261e;
+    --bias-line: #1c6096;
     font-family: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
   }
   * { box-sizing: border-box; }
@@ -48,21 +50,93 @@
   button.primary:hover { background: #63d8b8; }
   button.active { background: #24443c; border-color: #3f8f79; color: #bdf3e3; }
   button:disabled { opacity: .45; cursor: not-allowed; transform: none; }
-  main { display: grid; grid-template-columns: 330px minmax(0, 1fr); gap: 18px; padding: 20px 28px 30px; max-width: 1500px; margin: 0 auto; }
+  button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid rgba(78,201,168,.55); outline-offset: 1px; }
+  main {
+    display: grid; grid-template-columns: 345px minmax(0, 1fr); gap: 18px;
+    padding: 20px 28px 30px; max-width: 1500px; margin: 0 auto; align-items: start;
+  }
   @media (max-width: 980px) { main { grid-template-columns: 1fr; } }
+  .main-col { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
   .card { background: linear-gradient(180deg, rgba(31,45,59,.92), rgba(24,35,47,.92)); border: 1px solid var(--line); border-radius: 16px; padding: 18px; }
   .card h2 { font-size: 13px; letter-spacing: 1.6px; text-transform: uppercase; color: var(--muted); margin: 0 0 14px; font-weight: 600; }
-  .control { margin-bottom: 18px; }
-  .control .row { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; }
+  .section-gap { margin-top: 22px !important; }
+  .control { margin-bottom: 17px; }
+  .control .row { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; gap: 8px; }
   .control label { font-size: 14px; color: #cfdae5; }
-  .control .value { font-variant-numeric: tabular-nums; color: var(--accent-2); font-weight: 650; }
+  .control .value { font-variant-numeric: tabular-nums; color: var(--accent-2); font-weight: 650; white-space: nowrap; }
   input[type=range] { width: 100%; accent-color: var(--accent); height: 4px; }
+  .slider-line { display: flex; align-items: center; gap: 9px; }
+  .slider-line input[type=range] { flex: 1 1 auto; min-width: 0; }
+  input.num {
+    width: 72px; flex: 0 0 72px; font: inherit; font-size: 12.5px; font-variant-numeric: tabular-nums;
+    text-align: right; padding: 5px 6px; border-radius: 7px; background: rgba(9,15,21,.55);
+    color: var(--text); border: 1px solid var(--line); appearance: textfield; -moz-appearance: textfield;
+  }
+  input.num::-webkit-outer-spin-button, input.num::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+  input.num:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 2px rgba(78,201,168,.15); }
+  input.num:disabled { color: var(--muted); background: rgba(9,15,21,.3); border-color: #263545; }
   select {
     width: 100%; font: inherit; padding: 10px 12px; border-radius: 9px;
     background: var(--panel-2); color: var(--text); border: 1px solid var(--line);
   }
   .hint { color: var(--muted); font-size: 12px; line-height: 1.6; margin-top: 6px; }
+  .hint.warn-hint { color: var(--accent-2); }
   .button-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .button-row.one { grid-template-columns: 1fr; }
+  .mt10 { margin-top: 10px; }
+  .button-row button { padding: 8px 10px; font-size: 13px; }
+
+  /* CI control */
+  #ciControl {
+    padding: 10px 11px; margin: -10px -11px 7px; border-radius: 12px;
+    transition: background-color .15s ease, box-shadow .15s ease;
+  }
+  #ciControl.enabled {
+    background: linear-gradient(180deg, rgba(78,201,168,.085), rgba(78,201,168,.03));
+    box-shadow: 0 0 0 1px rgba(78,201,168,.32), 0 0 18px rgba(78,201,168,.08);
+  }
+  #ciControl.disabled label, #ciControl.disabled .value { color: var(--muted); opacity: .72; }
+  #ciControl.disabled .slider-line { opacity: .42; }
+  #ciControl.disabled .ci-eff { opacity: .62; }
+  #ciControl.disabled .cap-tag { opacity: .62; }
+  #ciControl.disabled input[type=range] { accent-color: #66798b; }
+  #ciControl.disabled input.num { cursor: not-allowed; }
+  #ciControl.disabled .hint { color: var(--accent-2); opacity: .88; }
+  .ci-state-tag {
+    display: inline-block; margin-left: 5px; padding: 1px 6px; border-radius: 999px;
+    font-size: 10px; line-height: 1.45; font-weight: 650; letter-spacing: .4px;
+    color: #06251d; background: var(--accent); vertical-align: middle;
+    visibility: hidden; opacity: 0; transition: opacity .15s ease;
+  }
+  #ciControl.enabled .ci-state-tag { visibility: visible; opacity: 1; }
+  .ci-eff { margin-top: 8px; font-size: 12px; color: #bfe9dc; font-variant-numeric: tabular-nums; min-height: 17px; }
+  .cap-tag {
+    display: inline-block; margin-top: 5px; font-size: 11px; line-height: 1.45; padding: 2px 7px;
+    border-radius: 6px; border: 1px solid var(--line); color: var(--muted);
+    background: rgba(9,15,21,.3); font-variant-numeric: tabular-nums;
+  }
+  .cap-tag.warn { color: #ffd79a; border-color: rgba(240,180,90,.55); background: rgba(240,180,90,.12); }
+
+  /* Clip warning */
+  .clip-warn {
+    display: none; margin: 4px 0 14px; padding: 10px 12px; border-radius: 10px;
+    background: rgba(240,180,90,.12); border: 1px solid rgba(240,180,90,.55);
+    color: #ffd79a; font-size: 12px; line-height: 1.6;
+  }
+  .clip-warn.show { display: block; }
+  .clip-warn-title { font-weight: 700; letter-spacing: .4px; color: var(--accent-2); margin-bottom: 2px; }
+  .clip-badge {
+    display: none; align-items: center; font-size: 12px; font-weight: 700; letter-spacing: .5px;
+    padding: 5px 11px; border-radius: 999px; color: #321f00; background: var(--accent-2);
+    border: 1px solid #ffd28a;
+  }
+  .clip-badge.show { display: inline-flex; animation: pulseClip 1.6s ease-in-out infinite; }
+  @keyframes pulseClip {
+    0%, 100% { box-shadow: 0 0 0 3px rgba(240,180,90,.12); }
+    50% { box-shadow: 0 0 0 6px rgba(240,180,90,.24); }
+  }
+  @media (prefers-reduced-motion: reduce) { .clip-badge.show { animation: none; } }
+
   .monitor { padding: 14px; }
   .monitor-head { display: flex; justify-content: space-between; align-items: center; padding: 2px 6px 12px; gap: 12px; flex-wrap: wrap; }
   .stats { display: flex; gap: 10px; flex-wrap: wrap; }
@@ -70,23 +144,114 @@
   .stat .k { font-size: 10px; color: var(--muted); letter-spacing: 1px; text-transform: uppercase; }
   .stat .v { font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 1px; }
   .stat .v small { font-size: 11px; color: var(--muted); font-weight: 500; }
+  .head-badges { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; margin-left: auto; }
+  .pill { font-size: 11px; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+  .pill.warn { color: var(--accent-2); border-color: #6a5430; background: rgba(240,180,90,.08); }
+
+  /* Quick presets */
+  .preset-bar { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; padding: 0 6px 12px; }
+  .preset-label { font-size: 11px; color: var(--muted); letter-spacing: 1px; text-transform: uppercase; margin-right: 2px; }
+  .preset-btn { padding: 5px 10px; font-size: 12px; border-radius: 999px; color: #cfdae5; }
+  .preset-btn:hover { transform: none; border-color: #48627a; }
+  .preset-btn.active { background: #24443c; border-color: #3f8f79; color: #bdf3e3; box-shadow: 0 0 0 2px rgba(78,201,168,.12); }
+
   canvas { display: block; width: 100%; height: auto; border-radius: 12px; background: var(--paper); box-shadow: inset 0 0 0 1px rgba(0,0,0,.06); }
   .monitor-foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 6px 0; color: var(--muted); font-size: 12px; flex-wrap: wrap; }
+
+  /* Custom sequence card */
+  .seq-card { transition: border-color .18s ease, box-shadow .18s ease; }
+  .seq-card.is-custom { border-color: #3f8f79; box-shadow: 0 0 0 1px rgba(78,201,168,.22), inset 0 0 46px rgba(78,201,168,.035); }
+  .seq-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+  .seq-head h2 { margin: 0; }
+  .dirty-badge {
+    display: none; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 600;
+    padding: 3px 9px; border-radius: 999px; color: #ffd79a;
+    border: 1px solid rgba(240,180,90,.55); background: rgba(240,180,90,.12);
+  }
+  .dirty-badge::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--accent-2); }
+  .dirty-badge.show { display: inline-flex; }
+  .seq-desc { margin: -2px 0 12px; color: var(--muted); font-size: 12px; line-height: 1.65; }
+  .seq-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+  #btnAddSlot { padding: 6px 11px; font-size: 12.5px; }
+  .seq-summary { font-size: 12px; color: #cfdae5; font-variant-numeric: tabular-nums; }
+  .seq-presets { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; margin-bottom: 12px; }
+  .seq-presets-label { font-size: 11px; color: var(--muted); letter-spacing: .8px; margin-right: 2px; }
+  .seq-chip { padding: 4px 9px; font-size: 11.5px; border-radius: 999px; color: var(--muted); }
+  .seq-chip:hover { transform: none; color: var(--text); border-color: #48627a; }
+  .seq-chip.active { background: #24443c; border-color: #3f8f79; color: #bdf3e3; }
+  .seq-list { display: flex; flex-direction: column; gap: 7px; max-height: 390px; overflow: auto; padding-right: 3px; }
+  .seq-slot {
+    display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    padding: 7px 9px; border: 1px solid var(--line); border-radius: 10px; background: rgba(9,15,21,.28);
+  }
+  .slot-idx { width: 22px; flex: 0 0 22px; text-align: center; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+  .seg-group { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; flex: 0 0 auto; }
+  .seg-btn {
+    border: 0; border-radius: 0; padding: 5px 9px; font-size: 12px; line-height: 1.25;
+    background: transparent; color: var(--muted); transform: none;
+  }
+  .seg-btn:hover { transform: none; border-color: transparent; background: rgba(255,255,255,.05); color: var(--text); }
+  .seg-btn + .seg-btn { border-left: 1px solid var(--line); }
+  .seg-btn.active { color: #06251d; font-weight: 650; }
+  .seg-btn.active:hover { filter: brightness(1.08); }
+  .seg-btn.tpl-N.active { background: #4ec9a8; }
+  .seg-btn.tpl-V.active { background: #ef6b6b; color: #2a0808; }
+  .seg-btn.tpl-L.active { background: #f0b45a; color: #2b1c05; }
+  .seg-btn.tpl-R.active { background: #6ea8fe; color: #071a33; }
+  .slot-ms-wrap { display: inline-flex; align-items: center; gap: 4px; }
+  .slot-ms-wrap .num { width: 66px; flex: 0 0 66px; }
+  .slot-ms-wrap .unit { font-size: 11px; color: var(--muted); }
+  .slot-actions { display: inline-flex; gap: 5px; margin-left: auto; flex-wrap: wrap; }
+  .mini-btn { padding: 4px 8px; font-size: 11.5px; border-radius: 7px; background: rgba(31,45,59,.8); }
+  .mini-btn:hover { transform: none; }
+  .mini-btn.danger { color: #ffb4b4; border-color: rgba(239,107,107,.35); }
+  .mini-btn.danger:hover { border-color: rgba(239,107,107,.7); background: rgba(239,107,107,.12); }
+  .seq-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
+  .seq-actions button { padding: 8px 13px; font-size: 13px; }
+  .seq-wire {
+    flex: 1 1 100%; font-family: Consolas, "Cascadia Mono", monospace; font-size: 11px;
+    color: var(--muted); overflow-wrap: anywhere; word-break: normal; line-height: 1.5;
+  }
+
+  /* Device & log */
+  .warnbox { display: none; margin-top: 10px; padding: 11px 13px; border-radius: 9px; background: rgba(239,107,107,.08); border: 1px solid rgba(239,107,107,.35); color: #ffb4b4; font-size: 12px; line-height: 1.6; }
+  .warnbox.show { display: block; }
   .log { margin-top: 14px; }
   .log pre {
-    margin: 0; max-height: 140px; overflow: auto; background: rgba(9,15,21,.55); border: 1px solid var(--line);
+    margin: 0; max-height: 180px; overflow: auto; background: rgba(9,15,21,.55); border: 1px solid var(--line);
     border-radius: 9px; padding: 10px 12px; font-size: 11.5px; line-height: 1.55; color: #b8c9d8;
-    font-family: Consolas, "Cascadia Mono", monospace; white-space: pre-wrap; word-break: break-all;
+    font-family: Consolas, "Cascadia Mono", monospace; white-space: pre-wrap;
+    overflow-wrap: anywhere; word-break: normal;
   }
   .log pre .cmd { color: var(--accent); }
   .log pre .err { color: var(--danger); }
+  .log pre .note { color: var(--accent-2); }
+  .seq-list::-webkit-scrollbar, .log pre::-webkit-scrollbar { width: 8px; height: 8px; }
+  .seq-list::-webkit-scrollbar-thumb, .log pre::-webkit-scrollbar-thumb { background: #33485c; border-radius: 999px; }
+  .seq-list::-webkit-scrollbar-track, .log pre::-webkit-scrollbar-track { background: transparent; }
+  .cmd-row { display: flex; gap: 8px; margin-top: 8px; }
+  .cmd-input {
+    flex: 1 1 auto; min-width: 0; font: 12px Consolas, "Cascadia Mono", monospace;
+    padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line);
+    background: rgba(9,15,21,.55); color: var(--text);
+  }
+  .cmd-input::placeholder { color: #6f8294; }
+  .cmd-input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 2px rgba(78,201,168,.15); }
+  .cmd-hint { font-size: 11px; color: var(--muted); margin-top: 5px; line-height: 1.5; }
+
   footer { color: var(--muted); font-size: 12px; line-height: 1.7; padding: 0 28px 26px; max-width: 1500px; margin: 0 auto; }
   footer a { color: #7fcbb7; text-decoration: none; }
   footer a:hover { text-decoration: underline; }
-  .pill { font-size: 11px; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
-  .pill.warn { color: var(--accent-2); border-color: #6a5430; background: rgba(240,180,90,.08); }
-  .warnbox { display: none; margin-top: 10px; padding: 11px 13px; border-radius: 9px; background: rgba(239,107,107,.08); border: 1px solid rgba(239,107,107,.35); color: #ffb4b4; font-size: 12px; line-height: 1.6; }
-  .warnbox.show { display: block; }
+  footer code { font-family: Consolas, "Cascadia Mono", monospace; font-size: 11.5px; color: #b8c9d8; }
+
+  @media (max-width: 720px) {
+    header { padding: 14px 16px; flex-wrap: wrap; gap: 12px; }
+    main { padding: 14px 14px 24px; }
+    footer { padding: 0 14px 22px; }
+    .slot-actions { margin-left: 0; }
+    .seg-btn { padding: 5px 7px; font-size: 11.5px; }
+    .card { padding: 15px; }
+  }
 </style>
 </head>
 <body>
@@ -98,7 +263,7 @@
   <div class="header-right">
     <span class="dot" id="dot"></span>
     <span class="pill" id="portLabel">未连接</span>
-    <button class="primary" id="btnConnect">连接设备</button>
+    <button type="button" class="primary" id="btnConnect">连接设备</button>
   </div>
 </header>
 
@@ -121,58 +286,145 @@
       </select>
     </div>
 
-    <div class="control">
-      <div class="row"><label for="hr">心率</label><span class="value"><span id="hrVal">75</span> bpm</span></div>
-      <input type="range" id="hr" min="30" max="200" step="1" value="75">
-      <div class="hint">改变 R-R 间期；心拍形态保持原始记录时长。</div>
+    <div class="control" id="hrControl">
+      <div class="row"><label for="hr">心率 HR</label><span class="value"><span id="hrVal">75</span> bpm</span></div>
+      <div class="slider-line">
+        <input type="range" id="hr" min="30" max="200" step="1" value="75" aria-label="心率滑块 (bpm)">
+        <input type="number" class="num" id="hrNum" min="30" max="200" step="1" value="75" inputmode="decimal" aria-label="心率 (bpm)">
+      </div>
+      <div class="hint" id="hrHint">改变 R-R 间期；心拍形态保持原始记录时长。</div>
     </div>
 
-    <div class="control">
-      <div class="row"><label for="amp">幅度（Vpp）</label><span class="value"><span id="ampVal">3.00</span> Vpp</span></div>
-      <input type="range" id="amp" min="0.1" max="3.3" step="0.05" value="3">
-      <div class="hint">DAC 单端 0–3.3 V；幅度按所选节律的峰-峰值缩放。直流偏置 0–3.3 V 可调（默认 1.65 V），是峰峰值的中心：默认偏置下 1 Vpp → 1.15–2.15 V，3.3 Vpp → 0–3.3 V。</div>
+    <div class="control" id="ampControl">
+      <div class="row"><label for="amp">幅度 AMP</label><span class="value"><span id="ampVal">3.00</span> Vpp</span></div>
+      <div class="slider-line">
+        <input type="range" id="amp" min="0.1" max="3.3" step="0.05" value="3" aria-label="幅度滑块 (Vpp)">
+        <input type="number" class="num" id="ampNum" min="0.1" max="3.3" step="0.05" value="3.00" inputmode="decimal" aria-label="幅度 (Vpp)">
+      </div>
+      <div class="hint">DAC 单端 0–3.3 V；幅度按所选节律的峰-峰值缩放。</div>
     </div>
 
-    <div class="control">
-      <div class="row"><label for="hum">50 Hz 工频干扰</label><span class="value"><span id="humVal">0.00</span> Vpp</span></div>
-      <input type="range" id="hum" min="0" max="3.3" step="0.05" value="0">
-      <div class="hint">在 ECG 上叠加 50.00 Hz 正弦（2 kSa/s，每周期 40 点）；与 ECG 幅度独立，总摆幅超过 0–3.3 V 会削顶。</div>
+    <div class="control" id="biasControl">
+      <div class="row"><label for="bias">直流偏置 BIAS</label><span class="value"><span id="biasVal">1.65</span> V</span></div>
+      <div class="slider-line">
+        <input type="range" id="bias" min="0" max="3.3" step="0.05" value="1.65" aria-label="直流偏置滑块 (V)">
+        <input type="number" class="num" id="biasNum" min="0" max="3.3" step="0.05" value="1.65" inputmode="decimal" aria-label="直流偏置 (V)">
+      </div>
+      <div class="hint">峰峰值摆动的直流中心（默认 1.65 V）。偏置离中心过远时波形会触及 0 / 3.3 V 电轨而削顶。</div>
+    </div>
+
+    <div class="control" id="humControl">
+      <div class="row"><label for="hum">50 Hz 工频干扰 HUM</label><span class="value"><span id="humVal">0.00</span> Vpp</span></div>
+      <div class="slider-line">
+        <input type="range" id="hum" min="0" max="3.3" step="0.05" value="0" aria-label="50 Hz 工频干扰滑块 (Vpp)">
+        <input type="number" class="num" id="humNum" min="0" max="3.3" step="0.05" value="0.00" inputmode="decimal" aria-label="50 Hz 工频干扰 (Vpp)">
+      </div>
+      <div class="hint">50.00 Hz 正弦（2 kSa/s，每周期 40 点）叠加在 ECG 上；与 ECG 幅度独立，总摆幅超过 0–3.3 V 会削顶。</div>
+    </div>
+
+    <div class="control disabled" id="ciControl">
+      <div class="row"><label for="ci">联律间期 CI <span class="ci-state-tag" id="ciStateTag">生效中</span></label><span class="value"><span id="ciVal">400</span> ms</span></div>
+      <div class="slider-line">
+        <input type="range" id="ci" min="150" max="1500" step="10" value="400" aria-label="联律间期滑块 (ms)" disabled>
+        <input type="number" class="num" id="ciNum" min="150" max="1500" step="10" value="400" inputmode="numeric" aria-label="联律间期 (ms)" disabled>
+      </div>
+      <div class="ci-eff" id="ciEff">有效值 = 400 ms</div>
+      <div class="cap-tag" id="ciCap">0.8×R-R 上限 640 ms</div>
+      <div class="hint" id="ciHint">仅二联律 / 三联律 / 成对室早生效</div>
+    </div>
+
+    <div class="clip-warn" id="clipWarn" role="alert">
+      <div class="clip-warn-title">削顶告警 CLIP</div>
+      <div id="clipWarnText"></div>
     </div>
 
     <div class="control">
       <div class="button-row">
-        <button id="btnRun" class="active">输出：开</button>
-        <button id="btnStream" class="active">回传：开</button>
+        <button type="button" id="btnRun" class="active" aria-pressed="true">输出：开</button>
+        <button type="button" id="btnStream" class="active" aria-pressed="true">回传：开</button>
       </div>
-      <div class="button-row" style="margin-top:10px">
-        <button id="btnClear">清空波形</button>
-        <button id="btnSync">同步参数</button>
+      <div class="button-row mt10">
+        <button type="button" id="btnClear">清空波形</button>
+        <button type="button" id="btnReadState">读取设备状态</button>
+      </div>
+      <div class="button-row one mt10">
+        <button type="button" id="btnPushAll">下发全部参数</button>
       </div>
     </div>
 
-    <h2 style="margin-top:22px">设备</h2>
+    <h2 class="section-gap">设备</h2>
     <div class="hint" id="deviceInfo">未连接。点击右上角「连接设备」选择 STM32 CDC 串口。</div>
     <div class="warnbox" id="warn"></div>
-    <div class="log"><pre id="log">// 命令日志</pre></div>
+    <div class="log">
+      <pre id="log">// 命令日志</pre>
+      <div class="cmd-row">
+        <input type="text" id="cmdInput" class="cmd-input" placeholder="输入命令，如 GET / SET BIAS 1.2" autocomplete="off" spellcheck="false" aria-label="手动串口命令">
+      </div>
+      <div class="cmd-hint">Enter 发送原始命令；回复中的 GET / SEQ / INFO 会同步更新页面。</div>
+    </div>
   </aside>
 
-  <section class="card monitor">
-    <div class="monitor-head">
-      <div class="stats">
-        <div class="stat"><div class="k">心率</div><div class="v"><span id="statHr">75</span> <small>bpm</small></div></div>
-        <div class="stat"><div class="k">幅度</div><div class="v"><span id="statAmp">3.00</span> <small>Vpp</small></div></div>
-        <div class="stat"><div class="k">节律</div><div class="v" style="font-size:14px" id="statRhythm">正常</div></div>
-        <div class="stat"><div class="k">工频</div><div class="v"><span id="statHum">0.00</span> <small>Vpp</small></div></div>
-        <div class="stat"><div class="k">采样</div><div class="v">400 <small>Sa/s</small></div></div>
+  <div class="main-col">
+    <section class="card monitor">
+      <div class="monitor-head">
+        <div class="stats">
+          <div class="stat"><div class="k">心率</div><div class="v"><span id="statHr">75</span> <small>bpm</small></div></div>
+          <div class="stat"><div class="k">幅度</div><div class="v"><span id="statAmp">3.00</span> <small>Vpp</small></div></div>
+          <div class="stat"><div class="k">偏置</div><div class="v"><span id="statBias">1.65</span> <small>V</small></div></div>
+          <div class="stat"><div class="k">节律</div><div class="v" style="font-size:14px" id="statRhythm">正常</div></div>
+          <div class="stat"><div class="k">工频</div><div class="v"><span id="statHum">0.00</span> <small>Vpp</small></div></div>
+          <div class="stat"><div class="k">采样</div><div class="v">400 <small>Sa/s</small></div></div>
+        </div>
+        <div class="head-badges">
+          <span class="clip-badge" id="clipBadge" role="alert">削顶告警 CLIP</span>
+          <div class="pill" id="streamPill">等待数据</div>
+        </div>
       </div>
-      <div class="pill" id="streamPill">等待数据</div>
-    </div>
-    <canvas id="ecg" width="1000" height="430"></canvas>
-    <div class="monitor-foot">
-      <span>显示窗口 6 s · 走纸 25 mm/s 等效</span>
-      <span id="fpsLabel">—</span>
-    </div>
-  </section>
+      <div class="preset-bar" id="presetBar" role="group" aria-label="教学预设">
+        <span class="preset-label">教学预设</span>
+        <button type="button" class="preset-btn" data-preset="normal75" aria-pressed="false">正常 75</button>
+        <button type="button" class="preset-btn" data-preset="tachy130" aria-pressed="false">过速 130</button>
+        <button type="button" class="preset-btn" data-preset="brady45" aria-pressed="false">过缓 45</button>
+        <button type="button" class="preset-btn" data-preset="bigeminy" aria-pressed="false">室早二联律</button>
+        <button type="button" class="preset-btn" data-preset="vt" aria-pressed="false">室速 VT</button>
+        <button type="button" class="preset-btn" data-preset="afib" aria-pressed="false">房颤 AFib</button>
+        <button type="button" class="preset-btn" data-preset="hum50" aria-pressed="false">50Hz 滤波测试</button>
+      </div>
+      <canvas id="ecg" width="1000" height="430"></canvas>
+      <div class="monitor-foot">
+        <span>显示窗口 6 s · 走纸 25 mm/s 等效 · 蓝色虚线为当前 BIAS 基线</span>
+        <span id="fpsLabel">—</span>
+      </div>
+    </section>
+
+    <section class="card seq-card" id="seqCard" aria-labelledby="seqTitle">
+      <div class="seq-head">
+        <h2 id="seqTitle">自定义序列</h2>
+        <span class="dirty-badge" id="seqDirty">有未下发修改</span>
+      </div>
+      <p class="seq-desc">
+        可自由组合 1–16 个心拍模板与到下一拍的间隔（200–3000 ms），模拟偶发室早（PVC）、窦性停搏 / 漏搏、多态性心律等；
+        仅在节律选择「自定义序列」时播放。间隔为整数毫秒，修改后需写入设备。
+      </p>
+      <div class="seq-toolbar">
+        <button type="button" id="btnAddSlot">+ 添加一拍</button>
+        <div class="seq-summary" id="seqSummary">当前 4/16 槽 · 总时长 3250 ms · 等效平均心率 73.8 bpm</div>
+      </div>
+      <div class="seq-presets" id="seqPresets" role="group" aria-label="内置测试序列">
+        <span class="seq-presets-label">内置测试序列</span>
+        <button type="button" class="seq-chip" data-seq="N,800,N,800,V,400,N,1250">默认(偶发早搏)</button>
+        <button type="button" class="seq-chip" data-seq="N,800,N,800,N,2400">漏搏/停搏(2.4s)</button>
+        <button type="button" class="seq-chip" data-seq="N,800,N,800,N,800,N,800,V,400,N,1200">五联律偶发PVC</button>
+        <button type="button" class="seq-chip" data-seq="N,800,L,800,R,800,V,450,N,1150">多态混合(N/L/R/V)</button>
+      </div>
+      <div class="seq-list" id="seqList"></div>
+      <div class="seq-actions">
+        <button type="button" id="btnWriteSeq">仅写入序列 (SET SEQ)</button>
+        <button type="button" class="primary" id="btnWritePlaySeq">写入并播放自定义</button>
+        <span class="seq-wire" id="seqWire">SET SEQ N,800,N,800,V,400,N,1250</span>
+      </div>
+    </section>
+  </div>
 </main>
 
 <footer>
@@ -181,44 +433,50 @@
   IEEE Eng in Med and Biol 20(3):45-50 (2001). DOI 10.1109/51.932724 ·
   <a href="https://physionet.org/content/mitdb/1.0.0/" target="_blank" rel="noreferrer">physionet.org/content/mitdb</a><br>
   用 Chrome / Edge 直接打开本文件即可连接设备，不需要本地服务器；若浏览器限制 file://，再运行 <code>python tools/serve_webui.py</code> 作为备选。<br>
-  DAC 输出：0–3.3 V 单端；直流偏置可调（默认 1.65 V），是峰峰值摆动的中心，网页纵轴直接显示 PA4 电压。偏置、PVC 联律间期和自定义序列请在板载界面设置，或用串口命令 SET BIAS、SET CI、SET SEQ。
+  DAC 输出：0–3.3 V 单端；直流偏置可调（默认 1.65 V），是峰峰值摆动的中心，网页纵轴直接显示 PA4 电压。
+  本页可直接编辑幅度、偏置、工频、心率、联律间期（CI）与 1–16 槽自定义序列；连接时只发送 INFO / GET / SEQ 读取设备状态，不会覆盖板上参数，需要把页面当前设置写入设备时请点「下发全部参数」或对应的写入按钮。
 </footer>
 
 <script>
 (() => {
   "use strict";
 
-  const ECG_FS = 400;            // telemetry samples per second
+  const ECG_FS = 400;             // telemetry samples per second
   const WINDOW_S = 6;
-  const CAPACITY = ECG_FS * 20;  // 20 s ring buffer
-  const DAC_FULL_SCALE_V = 3.3;  // DAC reference: 0..3.3 V
+  const CAPACITY = ECG_FS * 20;   // 20 s ring buffer
+  const DAC_FULL_SCALE_V = 3.3;   // DAC reference: 0..3.3 V
+  const BIAS_MID_V = 1.65;
+  const CLIP_EPS = 1e-6;
+  const SEQ_MAX = 16;
+  const SEQ_MIN_MS = 200;
+  const SEQ_MAX_MS = 3000;
+  const PARAM_DEBOUNCE_MS = 90;
 
+  const $ = (id) => document.getElementById(id);
   const els = {
-    canvas: document.getElementById("ecg"),
-    dot: document.getElementById("dot"),
-    portLabel: document.getElementById("portLabel"),
-    btnConnect: document.getElementById("btnConnect"),
-    rhythm: document.getElementById("rhythm"),
-    rhythmLabel: document.getElementById("rhythmLabel"),
-    hr: document.getElementById("hr"),
-    hrVal: document.getElementById("hrVal"),
-    amp: document.getElementById("amp"),
-    ampVal: document.getElementById("ampVal"),
-    hum: document.getElementById("hum"),
-    humVal: document.getElementById("humVal"),
-    statHum: document.getElementById("statHum"),
-    btnRun: document.getElementById("btnRun"),
-    btnStream: document.getElementById("btnStream"),
-    btnClear: document.getElementById("btnClear"),
-    btnSync: document.getElementById("btnSync"),
-    statHr: document.getElementById("statHr"),
-    statAmp: document.getElementById("statAmp"),
-    statRhythm: document.getElementById("statRhythm"),
-    streamPill: document.getElementById("streamPill"),
-    deviceInfo: document.getElementById("deviceInfo"),
-    warn: document.getElementById("warn"),
-    log: document.getElementById("log"),
-    fpsLabel: document.getElementById("fpsLabel"),
+    canvas: $("ecg"),
+    dot: $("dot"),
+    portLabel: $("portLabel"),
+    btnConnect: $("btnConnect"),
+    rhythm: $("rhythm"),
+    rhythmLabel: $("rhythmLabel"),
+    hr: $("hr"), hrNum: $("hrNum"), hrVal: $("hrVal"), hrHint: $("hrHint"),
+    amp: $("amp"), ampNum: $("ampNum"), ampVal: $("ampVal"),
+    bias: $("bias"), biasNum: $("biasNum"), biasVal: $("biasVal"),
+    hum: $("hum"), humNum: $("humNum"), humVal: $("humVal"),
+    ciControl: $("ciControl"), ci: $("ci"), ciNum: $("ciNum"), ciVal: $("ciVal"),
+    ciEff: $("ciEff"), ciCap: $("ciCap"), ciHint: $("ciHint"),
+    clipWarn: $("clipWarn"), clipWarnText: $("clipWarnText"),
+    btnRun: $("btnRun"), btnStream: $("btnStream"), btnClear: $("btnClear"),
+    btnReadState: $("btnReadState"), btnPushAll: $("btnPushAll"),
+    deviceInfo: $("deviceInfo"), warn: $("warn"), log: $("log"), cmdInput: $("cmdInput"),
+    statHr: $("statHr"), statAmp: $("statAmp"), statBias: $("statBias"),
+    statRhythm: $("statRhythm"), statHum: $("statHum"),
+    clipBadge: $("clipBadge"), streamPill: $("streamPill"),
+    presetBar: $("presetBar"), fpsLabel: $("fpsLabel"),
+    seqCard: $("seqCard"), seqDirty: $("seqDirty"), btnAddSlot: $("btnAddSlot"),
+    seqSummary: $("seqSummary"), seqPresets: $("seqPresets"), seqList: $("seqList"),
+    btnWriteSeq: $("btnWriteSeq"), btnWritePlaySeq: $("btnWritePlaySeq"), seqWire: $("seqWire"),
   };
 
   const RHYTHM_NAMES = {
@@ -230,16 +488,64 @@
     couplet: "PVC 成对", vt: "室性心动过速", afib: "心房颤动",
     lbbb: "左束支阻滞", rbbb: "右束支阻滞", custom: "自定义序列",
   };
+  const CI_RHYTHMS = new Set(["bigeminy", "trigeminy", "couplet"]);
+  const TPL_ORDER = ["N", "V", "L", "R"];
+  const TPL_LABELS = { N: "N 正常", V: "V 室早PVC", L: "L 左束支", R: "R 右束支" };
+
+  const PARAMS = {
+    hr:   { min: 30,  max: 200,  step: 1,    digits: 0, default: 75,   unit: "bpm" },
+    amp:  { min: 0.1, max: 3.3,  step: 0.05, digits: 2, default: 3.0,  unit: "Vpp" },
+    bias: { min: 0,   max: 3.3,  step: 0.05, digits: 2, default: 1.65, unit: "V" },
+    hum:  { min: 0,   max: 3.3,  step: 0.05, digits: 2, default: 0.0,  unit: "Vpp" },
+    ci:   { min: 150, max: 1500, step: 10,   digits: 0, default: 400,  unit: "ms" },
+  };
+  const PARAM_KEYS = ["hr", "amp", "bias", "hum", "ci"];
+
+  const PRESETS = [
+    { id: "normal75", label: "正常 75",       rhythm: "normal",   hr: 75,  amp: 3.00, bias: 1.65, hum: 0.00 },
+    { id: "tachy130", label: "过速 130",      rhythm: "normal",   hr: 130, amp: 3.00, bias: 1.65, hum: 0.00 },
+    { id: "brady45",  label: "过缓 45",       rhythm: "normal",   hr: 45,  amp: 3.00, bias: 1.65, hum: 0.00 },
+    { id: "bigeminy", label: "室早二联律",    rhythm: "bigeminy", hr: 75,  ci: 400, amp: 3.00, bias: 1.65, hum: 0.00 },
+    { id: "vt",       label: "室速 VT",       rhythm: "vt",       hr: 150, amp: 2.60, bias: 1.65, hum: 0.00 },
+    { id: "afib",     label: "房颤 AFib",     rhythm: "afib",     hr: 90,  amp: 3.00, bias: 1.65, hum: 0.00 },
+    { id: "hum50",    label: "50Hz 滤波测试", rhythm: "normal",   hr: 75,  amp: 1.50, bias: 1.65, hum: 0.60 },
+  ];
+
+  function defaultSeq() {
+    return [
+      { tpl: "N", ms: 800 },
+      { tpl: "N", ms: 800 },
+      { tpl: "V", ms: 400 },
+      { tpl: "N", ms: 1250 },
+    ];
+  }
 
   const state = {
-    port: null, reader: null, writer: null, reading: false,
+    port: null, reader: null, writer: null, reading: false, disconnecting: false,
     connected: false, run: true, streaming: true,
-    amp: 3.0, hum: 0.0, hr: 75, rhythm: "normal",
+    amp: 3.0, bias: 1.65, hum: 0.0, hr: 75, ci: 400, rhythm: "normal",
+    seq: defaultSeq(), seqDirty: false, seqLen: 4, deviceSeq: "N,800,N,800,V,400,N,1250",
+    info: null, rhythmList: null, ui: null,
+    pendingSeqSends: [],
+    outstandingCmds: [],
     samples: new Float32Array(CAPACITY),
     head: 0, count: 0,
     lastRx: 0, lastDraw: 0, frames: 0,
     writeChain: Promise.resolve(),
   };
+
+  // ---------------- generic helpers ----------------
+  function clamp(v, lo, hi) {
+    return v < lo ? lo : (v > hi ? hi : v);
+  }
+
+  function isConnected() {
+    return !!(state.connected && state.writer);
+  }
+
+  function hasOwn(obj, key) {
+    return Object.prototype.hasOwnProperty.call(obj, key);
+  }
 
   function logLine(text, cls) {
     const pre = els.log;
@@ -247,7 +553,7 @@
     if (cls) line.className = cls;
     line.textContent = text + "\n";
     pre.appendChild(line);
-    while (pre.childNodes.length > 120) pre.removeChild(pre.firstChild);
+    while (pre.childNodes.length > 200) pre.removeChild(pre.firstChild);
     pre.scrollTop = pre.scrollHeight;
   }
 
@@ -255,21 +561,386 @@
     els.warn.textContent = msg;
     els.warn.classList.add("show");
   }
-  function clearWarn() { els.warn.classList.remove("show"); }
+  function clearWarn() {
+    els.warn.classList.remove("show");
+  }
+
+  function formatHr(value) {
+    const n = Number(value);
+    if (!Number.isFinite(n)) return "75";
+    const rounded = Math.round(n * 10) / 10;
+    return Math.abs(rounded - Math.round(rounded)) < 1e-9
+      ? String(Math.round(rounded))
+      : rounded.toFixed(1);
+  }
+
+  function formatParam(key, value) {
+    const cfg = PARAMS[key];
+    const n = Number(value);
+    const safe = Number.isFinite(n) ? n : cfg.default;
+    if (key === "hr") return formatHr(safe);
+    return safe.toFixed(cfg.digits);
+  }
+
+  function snapParam(key, value) {
+    const cfg = PARAMS[key];
+    const n = Number(value);
+    if (!Number.isFinite(n)) return cfg.default;
+    const steps = Math.round((clamp(n, cfg.min, cfg.max) - cfg.min) / cfg.step);
+    const snapped = clamp(cfg.min + steps * cfg.step, cfg.min, cfg.max);
+    return Number(snapped.toFixed(cfg.digits));
+  }
+
+  function fmtMs(v) {
+    const n = Number(v);
+    if (!Number.isFinite(n)) return "—";
+    return Math.abs(n - Math.round(n)) < 0.05 ? String(Math.round(n)) : n.toFixed(1);
+  }
+
+  // ---------------- custom sequence model ----------------
+  function parseSeqSlots(text) {
+    const s = String(text == null ? "" : text).trim();
+    if (!s) return null;
+    const parts = s.split(",").map((p) => p.trim());
+    if (parts.length < 2 || parts.length % 2 !== 0) return null;
+    const slots = [];
+    for (let i = 0; i < parts.length; i += 2) {
+      const tpl = parts[i].toUpperCase();
+      if (!hasOwn(TPL_LABELS, tpl)) return null;
+      const rawMs = parts[i + 1];
+      if (!/^\d+$/.test(rawMs)) return null;
+      let msNum = rawMs.length > 8 ? Infinity : Number(rawMs);
+      if (!Number.isFinite(msNum)) msNum = SEQ_MAX_MS;
+      const ms = clamp(Math.round(msNum), SEQ_MIN_MS, SEQ_MAX_MS);
+      slots.push({ tpl, ms });
+      if (slots.length > SEQ_MAX) return null;
+    }
+    return slots.length >= 1 ? slots : null;
+  }
+
+  function wireFromSlots(slots) {
+    return (slots || []).map((slot) => {
+      const tpl = String((slot && slot.tpl) || "N").toUpperCase();
+      const t = hasOwn(TPL_LABELS, tpl) ? tpl : "N";
+      const rawMs = Number(slot && slot.ms);
+      const ms = Number.isFinite(rawMs) ? clamp(Math.round(rawMs), SEQ_MIN_MS, SEQ_MAX_MS) : 800;
+      return t + "," + ms;
+    }).join(",");
+  }
+
+  function setSeqFromSlots(slots) {
+    state.seq = slots.map((s) => ({ tpl: s.tpl, ms: s.ms }));
+    state.seqLen = state.seq.length;
+  }
+
+  // ---------------- derived calculations ----------------
+  function effectiveCiInfo(hr, ci) {
+    const hRaw = Number(hr);
+    const cRaw = Number(ci);
+    const h = Number.isFinite(hRaw) && hRaw > 0 ? clamp(hRaw, 30, 200) : 75;
+    const c = Number.isFinite(cRaw) ? clamp(cRaw, 150, 1500) : 400;
+    const rr = 60000 / h;
+    const cap = 0.8 * rr;
+    const limited = Math.min(c, cap);
+    const eff = Math.max(150, limited);
+    const truncated = c > cap + 1e-9 && limited >= 150;
+    const floorApplied = limited < 150;
+    return { hr: h, ci: c, rr, cap, eff, truncated, floorApplied };
+  }
+
+  function effectiveCi(hr, ci) {
+    return effectiveCiInfo(hr, ci).eff;
+  }
+
+  function isClipping(bias, amp, hum) {
+    const b = Number(bias), a = Number(amp), u = Number(hum);
+    const bb = Number.isFinite(b) ? b : BIAS_MID_V;
+    const aa = Number.isFinite(a) ? a : 0;
+    const uu = Number.isFinite(u) ? u : 0;
+    return Math.abs(bb - BIAS_MID_V) + aa / 2 + uu / 2 > BIAS_MID_V + CLIP_EPS;
+  }
+
+  // ---------------- UI refresh ----------------
+  function renderParam(key) {
+    const cfg = PARAMS[key];
+    const raw = Number(state[key]);
+    const value = Number.isFinite(raw) ? clamp(raw, cfg.min, cfg.max) : cfg.default;
+    const disp = formatParam(key, value);
+    if (els[key]) els[key].value = String(value);
+    const numEl = els[key + "Num"];
+    // Do not clobber a number input the user is currently typing in.
+    if (numEl && document.activeElement !== numEl) numEl.value = disp;
+    if (els[key + "Val"]) els[key + "Val"].textContent = disp;
+  }
+
+  function updateClipUI() {
+    const clip = isClipping(state.bias, state.amp, state.hum);
+    els.clipBadge.classList.toggle("show", clip);
+    els.clipWarn.classList.toggle("show", clip);
+    if (clip) {
+      const b = Number(state.bias), a = Number(state.amp), u = Number(state.hum);
+      const lo = b - a / 2 - u / 2;
+      const hi = b + a / 2 + u / 2;
+      const swing = lo.toFixed(2) + " ~ " + hi.toFixed(2) + " V";
+      els.clipBadge.textContent = "削顶告警 CLIP · " + swing;
+      els.clipWarnText.textContent = "预计摆幅 " + swing + "，将超出 0–3.3 V 电轨";
+    } else {
+      els.clipBadge.textContent = "削顶告警 CLIP";
+    }
+  }
+
+  function updateCiUI() {
+    const active = CI_RHYTHMS.has(state.rhythm);
+    els.ciControl.classList.toggle("disabled", !active);
+    els.ciControl.classList.toggle("enabled", active);
+    els.ci.disabled = !active;
+    els.ciNum.disabled = !active;
+    els.ciHint.textContent = active
+      ? "正常拍后提前出现的早搏间期（150–1500 ms），受 80% R-R 上限约束。"
+      : "仅二联律 / 三联律 / 成对室早生效";
+    const info = effectiveCiInfo(state.hr, state.ci);
+    els.ciEff.textContent = "有效值 = " + fmtMs(info.eff) + " ms";
+    if (info.truncated) {
+      els.ciCap.textContent = "已按 80% R-R 上限截断 · 设置 " + fmtMs(info.ci) + " ms → 上限 " + fmtMs(info.cap) + " ms";
+      els.ciCap.classList.add("warn");
+    } else if (info.floorApplied) {
+      els.ciCap.textContent = "已取 150 ms 下限（80% R-R 上限 " + fmtMs(info.cap) + " ms）";
+      els.ciCap.classList.add("warn");
+    } else {
+      els.ciCap.textContent = "0.8×R-R 上限 " + fmtMs(info.cap) + " ms";
+      els.ciCap.classList.remove("warn");
+    }
+  }
+
+  function updateCustomHint() {
+    if (state.rhythm === "custom") {
+      const n = state.seq.length;
+      const total = state.seq.reduce((sum, s) => sum + (Number.isFinite(s.ms) ? s.ms : 0), 0);
+      const avg = total > 0 && n > 0 ? (60000 * n) / total : NaN;
+      els.hrHint.textContent = "当前为自定义序列，心率由各槽位间隔决定（平均约 " +
+        (Number.isFinite(avg) ? avg.toFixed(1) : "—") + " bpm）";
+      els.hrHint.classList.add("warn-hint");
+    } else {
+      els.hrHint.textContent = "改变 R-R 间期；心拍形态保持原始记录时长。";
+      els.hrHint.classList.remove("warn-hint");
+    }
+  }
+
+  function updatePresetHighlight() {
+    for (const btn of els.presetBar.querySelectorAll("button[data-preset]")) {
+      const p = PRESETS.find((x) => x.id === btn.dataset.preset);
+      let match = !!p;
+      if (match) {
+        match = state.rhythm === p.rhythm &&
+          Math.abs(Number(state.hr) - p.hr) < 1e-6 &&
+          Math.abs(Number(state.amp) - p.amp) < 1e-6 &&
+          Math.abs(Number(state.bias) - p.bias) < 1e-6 &&
+          Math.abs(Number(state.hum) - p.hum) < 1e-6 &&
+          (p.ci === undefined || Math.abs(Number(state.ci) - p.ci) < 1e-6);
+      }
+      btn.classList.toggle("active", match);
+      btn.setAttribute("aria-pressed", match ? "true" : "false");
+    }
+  }
 
   function updateStats() {
-    els.statHr.textContent = String(Math.round(state.hr));
-    els.statAmp.textContent = Number(state.amp).toFixed(2);
-    els.statHum.textContent = Number(state.hum).toFixed(2);
+    for (const key of PARAM_KEYS) renderParam(key);
+    els.statHr.textContent = formatParam("hr", state.hr);
+    els.statAmp.textContent = formatParam("amp", state.amp);
+    els.statBias.textContent = formatParam("bias", state.bias);
+    els.statHum.textContent = formatParam("hum", state.hum);
     els.statRhythm.textContent = RHYTHM_NAMES[state.rhythm] || state.rhythm;
-    els.hrVal.textContent = String(Math.round(state.hr));
-    els.ampVal.textContent = Number(state.amp).toFixed(2);
-    els.humVal.textContent = Number(state.hum).toFixed(2);
     els.rhythmLabel.textContent = RHYTHM_FULL[state.rhythm] || state.rhythm;
+    if (hasOwn(RHYTHM_NAMES, state.rhythm) && els.rhythm.value !== state.rhythm) {
+      els.rhythm.value = state.rhythm;
+    }
     els.btnRun.textContent = state.run ? "输出：开" : "输出：关";
-    els.btnRun.classList.toggle("active", state.run);
+    els.btnRun.classList.toggle("active", !!state.run);
+    els.btnRun.setAttribute("aria-pressed", state.run ? "true" : "false");
     els.btnStream.textContent = state.streaming ? "回传：开" : "回传：关";
-    els.btnStream.classList.toggle("active", state.streaming);
+    els.btnStream.classList.toggle("active", !!state.streaming);
+    els.btnStream.setAttribute("aria-pressed", state.streaming ? "true" : "false");
+    if (!state.connected) {
+      els.streamPill.textContent = "等待数据";
+    } else if (!state.streaming) {
+      els.streamPill.textContent = "回传已暂停";
+    }
+    updateClipUI();
+    updateCiUI();
+    updateCustomHint();
+    updatePresetHighlight();
+    els.seqCard.classList.toggle("is-custom", state.rhythm === "custom");
+  }
+
+  function updateSeqSummary() {
+    const n = state.seq.length;
+    const total = state.seq.reduce((sum, s) => sum + (Number.isFinite(s.ms) ? s.ms : 0), 0);
+    const avg = total > 0 && n > 0 ? (60000 * n) / total : NaN;
+    els.seqSummary.textContent = "当前 " + n + "/16 槽 · 总时长 " + total + " ms · 等效平均心率 " +
+      (Number.isFinite(avg) ? avg.toFixed(1) : "—") + " bpm";
+    els.btnAddSlot.disabled = n >= SEQ_MAX;
+    const canon = wireFromSlots(state.seq);
+    if (els.seqWire) els.seqWire.textContent = "SET SEQ " + canon;
+    for (const btn of els.seqPresets.querySelectorAll("button[data-seq]")) {
+      const match = btn.dataset.seq === canon;
+      btn.classList.toggle("active", match);
+      btn.setAttribute("aria-pressed", match ? "true" : "false");
+    }
+  }
+
+  function updateSeqDirtyUI() {
+    const dirty = !!state.seqDirty;
+    els.seqDirty.classList.toggle("show", dirty);
+    els.seqCard.classList.toggle("has-dirty", dirty);
+  }
+
+  function renderSeqList() {
+    els.seqList.textContent = "";
+    const n = state.seq.length;
+    state.seq.forEach((slot, i) => {
+      const row = document.createElement("div");
+      row.className = "seq-slot";
+      row.dataset.index = String(i);
+
+      const idx = document.createElement("span");
+      idx.className = "slot-idx";
+      idx.textContent = String(i + 1).padStart(2, "0");
+      row.appendChild(idx);
+
+      const seg = document.createElement("div");
+      seg.className = "seg-group";
+      seg.setAttribute("role", "group");
+      seg.setAttribute("aria-label", "槽位 " + (i + 1) + " 模板");
+      for (const tpl of TPL_ORDER) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "seg-btn tpl-" + tpl + (slot.tpl === tpl ? " active" : "");
+        b.dataset.action = "tpl";
+        b.dataset.tpl = tpl;
+        b.dataset.index = String(i);
+        b.textContent = TPL_LABELS[tpl];
+        b.setAttribute("aria-pressed", slot.tpl === tpl ? "true" : "false");
+        seg.appendChild(b);
+      }
+      row.appendChild(seg);
+
+      const msWrap = document.createElement("div");
+      msWrap.className = "slot-ms-wrap";
+      const inp = document.createElement("input");
+      inp.type = "number";
+      inp.id = "seqMs" + i;
+      inp.name = "seqMs" + i;
+      inp.className = "num slot-ms";
+      inp.min = String(SEQ_MIN_MS);
+      inp.max = String(SEQ_MAX_MS);
+      inp.step = "1";
+      inp.value = String(slot.ms);
+      inp.dataset.index = String(i);
+      inp.inputMode = "numeric";
+      inp.setAttribute("aria-label", "槽位 " + (i + 1) + " 到下一拍间隔 (ms)");
+      inp.title = "到下一拍的间隔 (200–3000 ms)";
+      msWrap.appendChild(inp);
+      const unit = document.createElement("span");
+      unit.className = "unit";
+      unit.textContent = "ms";
+      msWrap.appendChild(unit);
+      row.appendChild(msWrap);
+
+      const acts = document.createElement("div");
+      acts.className = "slot-actions";
+      const defs = [
+        { action: "up", label: "上移", title: "上移本槽位", disabled: i === 0 },
+        { action: "down", label: "下移", title: "下移本槽位", disabled: i === n - 1 },
+        { action: "dup", label: "复制", title: "复制本槽位到下一行", disabled: n >= SEQ_MAX },
+        { action: "del", label: "删除", title: "删除本槽位", disabled: n <= 1, danger: true },
+      ];
+      for (const d of defs) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "mini-btn" + (d.danger ? " danger" : "");
+        b.textContent = d.label;
+        b.title = d.title;
+        b.dataset.action = d.action;
+        b.dataset.index = String(i);
+        b.disabled = d.disabled;
+        acts.appendChild(b);
+      }
+      row.appendChild(acts);
+      els.seqList.appendChild(row);
+    });
+  }
+
+  function updateSeqUI(rebuild) {
+    if (rebuild) renderSeqList();
+    updateSeqSummary();
+    updateSeqDirtyUI();
+    updateCustomHint();
+  }
+
+  // Restore keyboard focus after renderSeqList() rebuilds the slot rows.
+  function restoreSeqFocus(target) {
+    const list = els.seqList;
+    const tryFocus = (el) => {
+      if (el && !el.disabled) {
+        el.focus({ preventScroll: true });
+        return true;
+      }
+      return false;
+    };
+    const rowBtn = (index, action, tpl) => {
+      if (!Number.isInteger(index) || index < 0 || index >= state.seq.length) return null;
+      const row = list.querySelector('.seq-slot[data-index="' + index + '"]');
+      if (!row) return null;
+      if (action === "tpl" && tpl) {
+        return row.querySelector('button[data-action="tpl"][data-tpl="' + tpl + '"]');
+      }
+      return row.querySelector('button[data-action="' + action + '"]');
+    };
+    const t = target || {};
+    if (tryFocus(rowBtn(t.index, t.action, t.tpl))) return true;
+    // Same row fallback: template buttons, then sibling row actions.
+    const idx = Number.isInteger(t.index) ? t.index : -1;
+    if (idx >= 0 && idx < state.seq.length) {
+      const row = list.querySelector('.seq-slot[data-index="' + idx + '"]');
+      if (row) {
+        const pref = [t.action, "down", "up", "dup", "del"];
+        for (const action of pref) {
+          if (action && tryFocus(row.querySelector('button[data-action="' + action + '"]'))) return true;
+        }
+        if (tryFocus(row.querySelector('button[data-action="tpl"]'))) return true;
+      }
+    }
+    if (tryFocusAddButton()) return true;
+    if (tryFocus(list.querySelector("button:not(:disabled)"))) return true;
+    return false;
+  }
+
+  function tryFocusAddButton() {
+    if (els.btnAddSlot && !els.btnAddSlot.disabled) {
+      els.btnAddSlot.focus({ preventScroll: true });
+      return true;
+    }
+    return false;
+  }
+
+  function renderDeviceInfo() {
+    if (!state.connected) {
+      els.deviceInfo.textContent = "未连接。点击右上角「连接设备」选择 STM32 CDC 串口。";
+      return;
+    }
+    if (!state.info) {
+      els.deviceInfo.textContent = "USB CDC 已打开。正在读取设备信息…";
+      return;
+    }
+    const inf = state.info;
+    const parts = ["ECG-Gen " + (inf.version || "?")];
+    if (inf.data) parts.push(inf.data);
+    if (inf.fs) parts.push("DAC " + inf.fs + " Sa/s");
+    if (inf.telemetry) parts.push("遥测 " + inf.telemetry + " Sa/s");
+    if (inf.hum) parts.push("工频 " + inf.hum);
+    if (inf.amp_unit) parts.push("单位 " + inf.amp_unit);
+    if (inf.proto) parts.push("协议 v" + inf.proto);
+    els.deviceInfo.textContent = parts.join(" · ");
   }
 
   // ---------------- Web Serial ----------------
@@ -278,18 +949,30 @@
 
   async function send(cmd) {
     if (!state.writer) return false;
+    const command = String(cmd == null ? "" : cmd).trim();
+    if (!command) return false;
     const writer = state.writer;
-    const data = textEncoder.encode(cmd + "\r\n");
+    const data = textEncoder.encode(command + "\r\n");
+    const entry = { cmd: command };
     // Serialize writes: Web Serial allows only one pending write at a time.
     state.writeChain = state.writeChain
       .catch(() => {})
-      .then(() => writer.write(data));
+      .then(async () => {
+        state.outstandingCmds.push(entry);
+        try {
+          return await writer.write(data);
+        } catch (err) {
+          const idx = state.outstandingCmds.indexOf(entry);
+          if (idx >= 0) state.outstandingCmds.splice(idx, 1);
+          throw err;
+        }
+      });
     try {
       await state.writeChain;
-      logLine("> " + cmd, "cmd");
+      logLine("> " + command, "cmd");
       return true;
     } catch (err) {
-      logLine("! 发送失败: " + err.message, "err");
+      logLine("! 发送失败: " + (err && err.message ? err.message : err), "err");
       return false;
     }
   }
@@ -307,42 +990,56 @@
       state.writer = port.writable.getWriter();
       state.connected = true;
       state.reading = true;
+      state.info = null;
+      state.pendingSeqSends = [];
+      state.outstandingCmds = [];
+      state.writeChain = Promise.resolve();
       els.dot.classList.add("on");
       els.btnConnect.textContent = "断开";
       const info = port.getInfo();
-      const usb = [info.usbVendorId, info.usbProductId].filter(v => v !== undefined)
-        .map(v => "0x" + Number(v).toString(16).padStart(4, "0")).join(":");
+      const usb = [info.usbVendorId, info.usbProductId].filter((v) => v !== undefined)
+        .map((v) => "0x" + Number(v).toString(16).padStart(4, "0")).join(":");
       els.portLabel.textContent = usb ? "已连接 " + usb : "已连接";
-      els.deviceInfo.textContent = "USB CDC 已打开。正在读取设备信息…";
-      logLine("// 已打开串口 " + (usb || ""));
+      renderDeviceInfo();
+      logLine("// 已打开串口 " + (usb || "") + "（只读连接：发送 INFO / GET / SEQ，不下发 SET）");
       // 连接时只读取设备状态，不下发 SET，避免覆盖板上调好的参数。
       send("INFO");
       send("GET");
       send("SEQ");
+      updateStats();
       readLoop(port);
     } catch (err) {
       if (err && err.name === "NotFoundError") {
         logLine("// 用户取消选择串口");
       } else {
-        showWarn("连接失败：" + (err.message || err));
-        logLine("! 连接失败: " + (err.message || err), "err");
+        showWarn("连接失败：" + (err && err.message ? err.message : err));
+        logLine("! 连接失败: " + (err && err.message ? err.message : err), "err");
       }
     }
   }
 
   async function disconnect() {
+    if (state.disconnecting) return;
+    state.disconnecting = true;
     state.reading = false;
+    clearAllParamTimers();
+    state.pendingSeqSends = [];
+    state.outstandingCmds = [];
     try { if (state.reader) await state.reader.cancel(); } catch (_) {}
     try { if (state.writer) state.writer.releaseLock(); } catch (_) {}
     try { if (state.port) await state.port.close(); } catch (_) {}
-    state.reader = null; state.writer = null; state.port = null;
+    state.reader = null;
+    state.writer = null;
+    state.port = null;
     state.connected = false;
+    state.info = null;
     els.dot.classList.remove("on");
     els.btnConnect.textContent = "连接设备";
     els.portLabel.textContent = "未连接";
-    els.streamPill.textContent = "等待数据";
-    els.deviceInfo.textContent = "未连接。";
+    renderDeviceInfo();
+    updateStats();
     logLine("// 串口已断开");
+    state.disconnecting = false;
   }
 
   async function readLoop(port) {
@@ -366,68 +1063,314 @@
           if (buffer.length > 8192) buffer = buffer.slice(-4096);
         }
       } catch (err) {
-        if (state.reading) logLine("! 读取错误: " + err.message, "err");
+        if (state.reading) logLine("! 读取错误: " + (err && err.message ? err.message : err), "err");
       } finally {
         if (reader) { try { reader.releaseLock(); } catch (_) {} }
       }
-      if (state.reading) await new Promise(r => setTimeout(r, 120));
+      if (state.reading) await new Promise((r) => setTimeout(r, 120));
     }
     if (state.connected) disconnect();
   }
 
+  // ---------------- protocol parsing ----------------
   function handleLine(line) {
-    if (!line) return;
-    if (line.startsWith("W,")) {
-      const parts = line.split(",");
-      els.streamPill.textContent = "接收中";
+    const raw = String(line == null ? "" : line).replace(/\r$/, "");
+    if (!raw) return;
+    if (raw.startsWith("W,")) {
+      const parts = raw.split(",");
+      if (els.streamPill.textContent !== "接收中") els.streamPill.textContent = "接收中";
       for (let i = 1; i < parts.length; i++) {
-        const raw = parseInt(parts[i], 10);
-        if (!Number.isFinite(raw)) continue;
-        pushSample(raw / 4095 * DAC_FULL_SCALE_V);
+        const code = parseInt(parts[i], 10);
+        if (!Number.isFinite(code)) continue;
+        pushSample(clamp(code, 0, 4095) / 4095 * DAC_FULL_SCALE_V);
       }
       return;
     }
-    if (line.startsWith("OK")) {
-      logLine("< " + line);
-      parseStatus(line);
+    if (raw.startsWith("OK")) {
+      // Every firmware command produces exactly one OK/ERR reply line.
+      if (state.outstandingCmds.length > 0) state.outstandingCmds.shift();
+      logLine("< " + raw);
+      routeOk(raw);
       return;
     }
-    if (line.startsWith("ERR")) {
-      logLine("< " + line, "err");
+    if (raw.startsWith("ERR")) {
+      logLine("< " + raw, "err");
+      const failed = state.outstandingCmds.length > 0 ? state.outstandingCmds.shift() : null;
+      // Only firmware sequence errors (bad sequence / over-long line) belong to SET SEQ.
+      const seqErrorReason = /^ERR\s+(?:bad sequence|line too long)\b/i.test(raw);
+      const failedIsSeq = !failed || /^SET SEQ(?:\s|$)/i.test(failed.cmd || "");
+      if (seqErrorReason && failedIsSeq && state.pendingSeqSends.length > 0) {
+        state.pendingSeqSends.shift();
+        state.seqDirty = true;
+        updateSeqDirtyUI();
+        logLine("! 序列下发被拒绝，保留未下发修改", "err");
+      }
       return;
     }
-    logLine("< " + line);
+    logLine("< " + raw);
   }
 
-  function parseStatus(line) {
-    const m = line.match(/^OK\s+(.*)$/);
-    if (!m) return;
-    const body = m[1];
-    if (body.includes("ECG-Gen")) {
-      els.deviceInfo.textContent = "ECG-Gen · " + body.replace(/^ECG-Gen\s*/, "");
-      return;
-    }
+  function parseKv(body) {
     const kv = {};
-    for (const token of body.split(/\s+/)) {
-      const eq = token.indexOf("=");
-      if (eq > 0) kv[token.slice(0, eq)] = token.slice(eq + 1);
+    for (const tok of String(body).split(/\s+/)) {
+      const eq = tok.indexOf("=");
+      if (eq > 0) kv[tok.slice(0, eq)] = tok.slice(eq + 1);
     }
-    if (kv.hr !== undefined) {
-      const hr = parseFloat(kv.hr);
-      if (Number.isFinite(hr)) { state.hr = hr; els.hr.value = String(hr); }
+    return kv;
+  }
+
+  function parseBool(s) {
+    const v = String(s).toLowerCase();
+    if (v === "1" || v === "on" || v === "true") return true;
+    if (v === "0" || v === "off" || v === "false") return false;
+    return null;
+  }
+
+  function routeOk(line) {
+    const m = /^OK(?:\s+(.*))?$/.exec(line);
+    if (!m) return;
+    const body = (m[1] || "").trim();
+    if (!body) return;
+    if (body === "PONG") return;
+    if (body.startsWith("ECG-Gen")) { parseInfo(body); return; }
+    if (body.startsWith("seq=")) { parseSeqReply(body); return; }
+    if (body.startsWith("commands:")) return;
+    if (body.startsWith("key=")) return;
+    if (/^ui(?:\s|$)/.test(body)) { state.ui = parseKv(body); return; }
+    if (!body.includes("=") && /^[A-Za-z]+(?:,[A-Za-z]+)*$/.test(body)) {
+      const keys = body.split(",");
+      if (keys.every((k) => hasOwn(RHYTHM_NAMES, k))) {
+        state.rhythmList = keys;
+        return;
+      }
     }
-    if (kv.amp !== undefined) {
-      const amp = parseFloat(kv.amp);
-      if (Number.isFinite(amp)) { state.amp = amp; els.amp.value = String(amp); }
+    parseGet(body);
+  }
+
+  function parseInfo(body) {
+    const tokens = String(body).split(/\s+/);
+    const info = { raw: body, version: "" };
+    for (const tok of tokens) {
+      const eq = tok.indexOf("=");
+      if (eq > 0) info[tok.slice(0, eq)] = tok.slice(eq + 1);
     }
-    if (kv.hum !== undefined) {
-      const hum = parseFloat(kv.hum);
-      if (Number.isFinite(hum)) { state.hum = hum; els.hum.value = String(hum); }
+    if (tokens[0] === "ECG-Gen" && tokens[1] && !tokens[1].includes("=")) {
+      info.version = tokens[1];
     }
-    if (kv.rhythm) { state.rhythm = kv.rhythm; els.rhythm.value = kv.rhythm; }
-    if (kv.run !== undefined) state.run = kv.run === "1";
-    if (kv.stream !== undefined) state.streaming = kv.stream === "1";
+    state.info = info;
+    renderDeviceInfo();
+  }
+
+  function parseGet(body) {
+    const kv = parseKv(body);
+    const hasParam = ["hr", "amp", "bias", "hum", "ci", "rhythm"].some((k) => k in kv);
+    if (!hasParam) return false;
+    let changed = false;
+
+    const applyParam = (key) => {
+      if (!(key in kv)) return;
+      if (paramTimers[key]) return; // local edit pending; its SET reply will echo back
+      const v = Number(kv[key]);
+      if (!Number.isFinite(v)) return;
+      const cfg = PARAMS[key];
+      state[key] = clamp(v, cfg.min, cfg.max);
+      changed = true;
+    };
+    applyParam("amp");
+    applyParam("bias");
+    applyParam("hum");
+    applyParam("hr");
+    applyParam("ci");
+
+    if ("rhythm" in kv) {
+      const key = String(kv.rhythm).toLowerCase();
+      if (hasOwn(RHYTHM_NAMES, key)) {
+        state.rhythm = key;
+        changed = true;
+      } else {
+        logLine("! 设备返回未知节律: " + kv.rhythm, "err");
+      }
+    }
+    if ("run" in kv) {
+      const b = parseBool(kv.run);
+      if (b !== null) { state.run = b; changed = true; }
+    }
+    if ("stream" in kv) {
+      const b = parseBool(kv.stream);
+      if (b !== null) { state.streaming = b; changed = true; }
+    }
+    if ("seqlen" in kv) {
+      const n = parseInt(kv.seqlen, 10);
+      if (Number.isFinite(n)) { state.seqLen = clamp(n, 1, SEQ_MAX); changed = true; }
+    }
+    if (changed) updateStats();
+    return true;
+  }
+
+  function parseSeqReply(body) {
+    let s = String(body == null ? "" : body).trim();
+    if (s.startsWith("OK")) s = s.slice(2).trim();
+    if (s.startsWith("seq=")) s = s.slice(4);
+    const slots = parseSeqSlots(s);
+    if (!slots) {
+      logLine("! 无法解析设备序列回复: " + body, "err");
+      return false;
+    }
+    const canon = wireFromSlots(slots);
+    const hadPending = state.pendingSeqSends.length > 0;
+    let expected = null;
+    if (hadPending) expected = state.pendingSeqSends.shift();
+    const currentCanon = wireFromSlots(state.seq);
+    const oldDirty = state.seqDirty;
+    state.deviceSeq = canon;
+
+    if (!hadPending) {
+      // AUTHORITATIVE (initial / external / manual SEQ) reply: editor mirrors device.
+      setSeqFromSlots(slots);
+      state.seqDirty = false;
+      updateSeqUI(true);
+      if (oldDirty) logLine("// 已用设备返回的序列覆盖本地未下发修改", "note");
+      return true;
+    }
+    if (currentCanon === canon) {
+      state.seqDirty = false;
+      updateSeqUI(false);
+      return true;
+    }
+    if (currentCanon === expected) {
+      setSeqFromSlots(slots);
+      state.seqDirty = false;
+      updateSeqUI(true);
+      return true;
+    }
+    // Newer local edits made while the send was in flight: keep them, stay dirty.
+    state.seqDirty = true;
+    updateSeqUI(false);
+    logLine("// 设备已确认序列，但编辑器有更新的修改尚未下发", "note");
+    return true;
+  }
+
+  // ---------------- sequence actions ----------------
+  function sendSeqCommand(canonical) {
+    if (!isConnected()) return false;
+    const parsed = parseSeqSlots(canonical);
+    const canon = parsed ? wireFromSlots(parsed) : wireFromSlots(state.seq);
+    state.pendingSeqSends.push(canon);
+    state.seqDirty = true;
+    updateSeqDirtyUI();
+    send("SET SEQ " + canon).then((ok) => {
+      if (!ok) {
+        const idx = state.pendingSeqSends.lastIndexOf(canon);
+        if (idx >= 0) state.pendingSeqSends.splice(idx, 1);
+        state.seqDirty = true;
+        updateSeqDirtyUI();
+        logLine("! 序列未发出，保留未下发修改", "err");
+      }
+    });
+    return true;
+  }
+
+  function writeSeqOnly() {
+    const canon = wireFromSlots(state.seq);
+    if (!isConnected()) {
+      state.seqDirty = true;
+      updateSeqUI(false);
+      logLine("// 未连接：序列仅保存在本地页面，未下发（保持未下发修改标记）", "note");
+      return false;
+    }
+    logLine("// 仅写入序列 SET SEQ " + canon, "note");
+    return sendSeqCommand(canon);
+  }
+
+  function writeSeqAndPlay() {
+    const canon = wireFromSlots(state.seq);
+    if (!isConnected()) {
+      state.rhythm = "custom";
+      state.seqDirty = true;
+      updateStats();
+      updateSeqUI(false);
+      logLine("// 未连接：仅本地预览自定义节律，序列未下发（保持未下发修改标记）", "note");
+      return false;
+    }
+    logLine("// 写入序列并播放自定义", "note");
+    sendSeqCommand(canon);
+    state.rhythm = "custom";
     updateStats();
+    send("SET RHYTHM custom");
+    return true;
+  }
+
+  // ---------------- device actions ----------------
+  function readDeviceState() {
+    if (!isConnected()) {
+      logLine("! 未连接：无法读取设备状态", "err");
+      return false;
+    }
+    logLine("// 读取设备状态 (GET + SEQ)", "note");
+    send("GET");
+    send("SEQ");
+    return true;
+  }
+
+  function pushAllParams() {
+    if (!isConnected()) {
+      logLine("! 未连接：无法下发参数，请先连接设备", "err");
+      return false;
+    }
+    clearAllParamTimers();
+    logLine("// 下发页面当前全部参数", "note");
+    const cmds = [
+      "SET AMP " + formatParam("amp", state.amp),
+      "SET BIAS " + formatParam("bias", state.bias),
+      "SET HUM " + formatParam("hum", state.hum),
+      "SET HR " + formatParam("hr", state.hr),
+      "SET CI " + formatParam("ci", state.ci),
+      "SET RHYTHM " + state.rhythm,
+      "SET RUN " + (state.run ? "1" : "0"),
+      "SET STREAM " + (state.streaming ? "1" : "0"),
+    ];
+    for (const c of cmds) send(c);
+    if (state.rhythm === "custom") {
+      const canon = wireFromSlots(state.seq);
+      logLine("// 自定义节律：同时下发序列 SET SEQ " + canon, "note");
+      sendSeqCommand(canon);
+    } else if (state.seqDirty) {
+      logLine("// 当前节律非 custom：序列的未下发修改保留在编辑器中，未发送 SET SEQ", "note");
+    }
+    return true;
+  }
+
+  function applyPreset(idOrPreset) {
+    let preset = null;
+    if (typeof idOrPreset === "string") {
+      preset = PRESETS.find((p) => p.id === idOrPreset) || null;
+    } else if (idOrPreset && typeof idOrPreset === "object") {
+      preset = idOrPreset;
+    }
+    if (!preset || !hasOwn(RHYTHM_NAMES, preset.rhythm)) return false;
+    for (const key of PARAM_KEYS) clearParamTimer(key);
+    state.rhythm = preset.rhythm;
+    state.hr = snapParam("hr", preset.hr);
+    state.amp = snapParam("amp", preset.amp);
+    state.bias = snapParam("bias", preset.bias);
+    state.hum = snapParam("hum", preset.hum);
+    if (preset.ci !== undefined) state.ci = snapParam("ci", preset.ci);
+    updateStats();
+    const cmds = [
+      "SET AMP " + formatParam("amp", state.amp),
+      "SET BIAS " + formatParam("bias", state.bias),
+      "SET HUM " + formatParam("hum", state.hum),
+      "SET HR " + formatParam("hr", state.hr),
+    ];
+    if (preset.ci !== undefined) cmds.push("SET CI " + formatParam("ci", state.ci));
+    cmds.push("SET RHYTHM " + state.rhythm);
+    if (isConnected()) {
+      logLine("// 预设「" + preset.label + "」", "note");
+      for (const c of cmds) send(c);
+    } else {
+      logLine("// 未连接：预设「" + preset.label + "」仅在本地预览，未下发", "note");
+    }
+    return true;
   }
 
   // ---------------- waveform ring buffer ----------------
@@ -451,8 +1394,9 @@
   function resizeCanvas() {
     const dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
     const rect = canvas.getBoundingClientRect();
-    const w = Math.max(640, Math.round(rect.width * dpr));
-    const h = Math.round((rect.width * 0.43) * dpr);
+    const cssW = rect.width > 0 ? rect.width : 640;
+    const w = Math.max(640, Math.round(cssW * dpr));
+    const h = Math.max(240, Math.round(cssW * 0.43 * dpr));
     if (canvas.width !== w || canvas.height !== h) {
       canvas.width = w;
       canvas.height = h;
@@ -462,7 +1406,12 @@
   function draw() {
     resizeCanvas();
     const W = canvas.width, H = canvas.height;
-    const padL = 56, padR = 16, padT = 18, padB = 34;
+    const padL = 56, padR = 16, padB = 34;
+    // Reserve a top band above the plot for the LIVE badge so the trace never covers it.
+    const liveFontPx = Math.max(10, Math.round(12 * (W / 1000) + 2));
+    const badgeY = 5;
+    const badgeH = Math.max(22, liveFontPx + 8);
+    const padT = Math.max(36, badgeY + badgeH + 8);
     const plotW = W - padL - padR;
     const plotH = H - padT - padB;
     const V_FULL = DAC_FULL_SCALE_V;          // 0..3.3 V single-ended
@@ -509,6 +1458,35 @@
     ctx.fillText("V", 0, 0);
     ctx.restore();
 
+    // BIAS baseline (soft dashed line at current bias voltage)
+    let biasV = Number(state.bias);
+    if (!Number.isFinite(biasV)) biasV = BIAS_MID_V;
+    biasV = clamp(biasV, 0, DAC_FULL_SCALE_V);
+    {
+      const yBias = yOf(biasV);
+      ctx.save();
+      ctx.beginPath();
+      ctx.setLineDash([Math.max(5, W / 170), Math.max(4, W / 240)]);
+      ctx.lineWidth = Math.max(1.2, W / 850);
+      ctx.strokeStyle = "rgba(28, 96, 150, 0.55)";
+      ctx.moveTo(padL, yBias);
+      ctx.lineTo(padL + plotW, yBias);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = "#1c6096";
+      ctx.font = `600 ${Math.round(11 * (W / 1000) + 3)}px "Segoe UI", "Microsoft YaHei", sans-serif`;
+      ctx.textAlign = "right";
+      let labelY = yBias - 4;
+      if (labelY - 12 < padT) {
+        ctx.textBaseline = "top";
+        labelY = yBias + 5;
+      } else {
+        ctx.textBaseline = "bottom";
+      }
+      ctx.fillText("BIAS " + biasV.toFixed(2) + " V", padL + plotW - 6, labelY);
+      ctx.restore();
+    }
+
     // trace (oldest -> newest, right aligned)
     const n = Math.min(state.count, ECG_FS * WINDOW_S);
     if (n > 1) {
@@ -536,13 +1514,18 @@
       ctx.fill();
     }
 
-    // live badge
+    // live badge: inside the reserved top band, above the plot (never overlapping the trace)
+    const compactBadge = W < 900;
+    const liveText = state.connected
+      ? (compactBadge ? "● LIVE" : "● LIVE 400 Sa/s")
+      : "○ 未连接";
+    ctx.font = `${liveFontPx}px "Segoe UI", "Microsoft YaHei", sans-serif`;
+    const badgeW = Math.ceil(ctx.measureText(liveText).width) + 20;
     ctx.fillStyle = "rgba(15,23,32,.78)";
-    ctx.fillRect(padL + 10, padT + 10, 118, 26);
+    ctx.fillRect(padL, badgeY, badgeW, badgeH);
     ctx.fillStyle = state.connected ? "#4ec9a8" : "#93a4b5";
-    ctx.font = `${Math.round(12 * (W / 1000) + 2)}px "Segoe UI", "Microsoft YaHei", sans-serif`;
     ctx.textAlign = "left"; ctx.textBaseline = "middle";
-    ctx.fillText(state.connected ? "● LIVE 400 Sa/s" : "○ 未连接", padL + 20, padT + 23);
+    ctx.fillText(liveText, padL + 10, badgeY + badgeH / 2 + 0.5);
   }
 
   function drawLoop(ts) {
@@ -556,38 +1539,220 @@
     requestAnimationFrame(drawLoop);
   }
 
-  // ---------------- UI events ----------------
-  let hrTimer = 0, ampTimer = 0, humTimer = 0;
+  // ---------------- parameter controls (slider + number) ----------------
+  const paramTimers = Object.create(null);
 
+  function clearParamTimer(key) {
+    if (paramTimers[key]) {
+      clearTimeout(paramTimers[key]);
+      paramTimers[key] = 0;
+    }
+  }
+
+  function clearAllParamTimers() {
+    for (const key of PARAM_KEYS) clearParamTimer(key);
+  }
+
+  function setCmdFor(key) {
+    switch (key) {
+      case "hr": return "SET HR " + formatParam("hr", state.hr);
+      case "amp": return "SET AMP " + formatParam("amp", state.amp);
+      case "bias": return "SET BIAS " + formatParam("bias", state.bias);
+      case "hum": return "SET HUM " + formatParam("hum", state.hum);
+      case "ci": return "SET CI " + formatParam("ci", state.ci);
+      default: return "";
+    }
+  }
+
+  function sendParam(key) {
+    const cmd = setCmdFor(key);
+    if (cmd) send(cmd);
+  }
+
+  function scheduleParamSend(key) {
+    clearParamTimer(key);
+    paramTimers[key] = setTimeout(() => {
+      paramTimers[key] = 0;
+      sendParam(key);
+    }, PARAM_DEBOUNCE_MS);
+  }
+
+  function onSliderInput(key) {
+    const raw = Number(els[key].value);
+    if (!Number.isFinite(raw)) return;
+    const value = snapParam(key, raw);
+    state[key] = value;
+    updateStats();
+    scheduleParamSend(key);
+  }
+
+  function commitNumberInput(key) {
+    const numEl = els[key + "Num"];
+    const raw = String(numEl.value).trim();
+    const parsed = raw === "" ? NaN : Number(raw);
+    if (!Number.isFinite(parsed)) {
+      numEl.value = formatParam(key, state[key]); // invalid/empty: revert
+      return;
+    }
+    const value = snapParam(key, parsed);
+    clearParamTimer(key);
+    state[key] = value;
+    numEl.value = formatParam(key, value); // show normalized/snapped value even while focused
+    updateStats();
+    sendParam(key); // immediate, no debounce
+  }
+
+  for (const key of PARAM_KEYS) {
+    const slider = els[key];
+    const numEl = els[key + "Num"];
+    if (slider) {
+      slider.addEventListener("input", () => onSliderInput(key));
+    }
+    if (numEl) {
+      numEl.addEventListener("change", () => {
+        if (numEl._skipChange) return;
+        commitNumberInput(key);
+      });
+      numEl.addEventListener("keydown", (e) => {
+        if (e.key !== "Enter") return;
+        e.preventDefault();
+        commitNumberInput(key);
+        numEl._skipChange = true;
+        numEl.blur();
+        numEl._skipChange = false;
+      });
+    }
+  }
+
+  // ---------------- sequence editor events ----------------
+  function commitSlotMs(input) {
+    const idx = parseInt(input.dataset.index, 10);
+    if (!Number.isInteger(idx) || idx < 0 || idx >= state.seq.length) return;
+    const raw = String(input.value).trim();
+    const parsed = raw === "" ? NaN : Number(raw);
+    if (!Number.isFinite(parsed)) {
+      input.value = String(state.seq[idx].ms); // invalid/empty: revert
+      return;
+    }
+    const ms = clamp(Math.round(parsed), SEQ_MIN_MS, SEQ_MAX_MS);
+    input.value = String(ms);
+    if (ms !== state.seq[idx].ms) {
+      state.seq[idx].ms = ms;
+      state.seqDirty = true;
+      updateSeqUI(false);
+    }
+  }
+
+  els.seqList.addEventListener("keydown", (e) => {
+    const t = e.target;
+    if (e.key !== "Enter" || !t || !t.classList || !t.classList.contains("slot-ms")) return;
+    e.preventDefault();
+    commitSlotMs(t);
+    t._skipChange = true;
+    t.blur();
+    t._skipChange = false;
+  });
+
+  els.seqList.addEventListener("change", (e) => {
+    const t = e.target;
+    if (!t || !t.classList || !t.classList.contains("slot-ms")) return;
+    if (t._skipChange) return;
+    commitSlotMs(t);
+  });
+
+  els.seqList.addEventListener("click", (e) => {
+    const btn = e.target && e.target.closest ? e.target.closest("button") : null;
+    if (!btn || btn.disabled || !els.seqList.contains(btn)) return;
+    const idx = parseInt(btn.dataset.index, 10);
+    const action = btn.dataset.action;
+    if (!Number.isInteger(idx) || idx < 0 || idx >= state.seq.length) return;
+    const focusWasInList = els.seqList.contains(document.activeElement);
+    let focusTarget = null;
+    if (action === "tpl") {
+      const tpl = btn.dataset.tpl;
+      if (!hasOwn(TPL_LABELS, tpl) || state.seq[idx].tpl === tpl) return;
+      state.seq[idx].tpl = tpl;
+      focusTarget = { index: idx, action: "tpl", tpl };
+    } else if (action === "up") {
+      if (idx <= 0) return;
+      const tmp = state.seq[idx - 1];
+      state.seq[idx - 1] = state.seq[idx];
+      state.seq[idx] = tmp;
+      focusTarget = { index: idx - 1, action: "up" };
+    } else if (action === "down") {
+      if (idx >= state.seq.length - 1) return;
+      const tmp = state.seq[idx + 1];
+      state.seq[idx + 1] = state.seq[idx];
+      state.seq[idx] = tmp;
+      focusTarget = { index: idx + 1, action: "down" };
+    } else if (action === "dup") {
+      if (state.seq.length >= SEQ_MAX) return;
+      state.seq.splice(idx + 1, 0, { tpl: state.seq[idx].tpl, ms: state.seq[idx].ms });
+      focusTarget = { index: idx + 1, action: "dup" };
+    } else if (action === "del") {
+      if (state.seq.length <= 1) return;
+      state.seq.splice(idx, 1);
+      focusTarget = { index: Math.min(idx, state.seq.length - 1), action: "del" };
+    } else {
+      return;
+    }
+    state.seqDirty = true;
+    updateSeqUI(true);
+    if (focusWasInList) restoreSeqFocus(focusTarget);
+  });
+
+  els.btnAddSlot.addEventListener("click", () => {
+    if (state.seq.length >= SEQ_MAX) return;
+    const hadFocus = document.activeElement === els.btnAddSlot || els.seqList.contains(document.activeElement);
+    state.seq.push({ tpl: "N", ms: 800 });
+    state.seqDirty = true;
+    updateSeqUI(true);
+    if (hadFocus) {
+      if (!tryFocusAddButton()) restoreSeqFocus({ index: state.seq.length - 1, action: "del" });
+    }
+  });
+
+  els.seqPresets.addEventListener("click", (e) => {
+    const btn = e.target && e.target.closest ? e.target.closest("button[data-seq]") : null;
+    if (!btn || !els.seqPresets.contains(btn)) return;
+    const slots = parseSeqSlots(btn.dataset.seq);
+    if (!slots) return;
+    state.seq = slots;
+    state.seqDirty = true;
+    updateSeqUI(true);
+    logLine("// 已载入测试序列（尚未下发）：" + btn.dataset.seq, "note");
+  });
+
+  els.btnWriteSeq.addEventListener("click", writeSeqOnly);
+  els.btnWritePlaySeq.addEventListener("click", writeSeqAndPlay);
+
+  // ---------------- other UI events ----------------
   els.btnConnect.addEventListener("click", () => {
     if (state.connected) disconnect(); else connect();
   });
 
   els.rhythm.addEventListener("change", () => {
-    state.rhythm = els.rhythm.value;
+    const key = els.rhythm.value;
+    if (!hasOwn(RHYTHM_NAMES, key)) {
+      els.rhythm.value = state.rhythm;
+      return;
+    }
+    state.rhythm = key;
     updateStats();
-    send("SET RHYTHM " + state.rhythm);
+    if (!isConnected()) {
+      if (key === "custom") logLine("// 未连接：仅本地预览自定义节律，未下发", "note");
+      return;
+    }
+    if (key === "custom" && state.seqDirty) {
+      logLine("// 注意：序列有未下发修改；按编辑器序列播放请用「写入并播放自定义」", "note");
+    }
+    send("SET RHYTHM " + key);
   });
 
-  els.hr.addEventListener("input", () => {
-    state.hr = Number(els.hr.value);
-    updateStats();
-    clearTimeout(hrTimer);
-    hrTimer = setTimeout(() => send("SET HR " + state.hr.toFixed(0)), 90);
-  });
-
-  els.amp.addEventListener("input", () => {
-    state.amp = Number(els.amp.value);
-    updateStats();
-    clearTimeout(ampTimer);
-    ampTimer = setTimeout(() => send("SET AMP " + state.amp.toFixed(2)), 90);
-  });
-
-  els.hum.addEventListener("input", () => {
-    state.hum = Number(els.hum.value);
-    updateStats();
-    clearTimeout(humTimer);
-    humTimer = setTimeout(() => send("SET HUM " + state.hum.toFixed(2)), 90);
+  els.presetBar.addEventListener("click", (e) => {
+    const btn = e.target && e.target.closest ? e.target.closest("button[data-preset]") : null;
+    if (!btn || !els.presetBar.contains(btn)) return;
+    applyPreset(btn.dataset.preset);
   });
 
   els.btnRun.addEventListener("click", () => {
@@ -599,20 +1764,25 @@
   els.btnStream.addEventListener("click", () => {
     state.streaming = !state.streaming;
     updateStats();
-    els.streamPill.textContent = state.streaming ? "等待数据" : "回传已暂停";
+    if (state.connected) els.streamPill.textContent = state.streaming ? "等待数据" : "回传已暂停";
     send("SET STREAM " + (state.streaming ? "1" : "0"));
   });
 
   els.btnClear.addEventListener("click", clearWave);
+  els.btnReadState.addEventListener("click", readDeviceState);
+  els.btnPushAll.addEventListener("click", pushAllParams);
 
-  els.btnSync.addEventListener("click", () => {
-    send("SET AMP " + Number(state.amp).toFixed(2));
-    send("SET HUM " + Number(state.hum).toFixed(2));
-    send("SET HR " + Number(state.hr).toFixed(0));
-    send("SET RHYTHM " + state.rhythm);
-    send("SET RUN " + (state.run ? "1" : "0"));
-    send("SET STREAM " + (state.streaming ? "1" : "0"));
-    send("GET");
+  els.cmdInput.addEventListener("keydown", async (e) => {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    const cmd = els.cmdInput.value.trim();
+    if (!cmd) return;
+    if (!isConnected()) {
+      logLine("! 未连接：无法发送命令 " + cmd, "err");
+      return; // keep input
+    }
+    const ok = await send(cmd); // raw trimmed command
+    if (ok && els.cmdInput.value.trim() === cmd) els.cmdInput.value = "";
   });
 
   window.addEventListener("pagehide", () => { if (state.connected) disconnect(); });
@@ -622,12 +1792,30 @@
     els.btnConnect.disabled = true;
   }
 
+  els.log.textContent = "// 命令日志\n";
   updateStats();
+  updateSeqUI(true);
+  renderDeviceInfo();
   requestAnimationFrame(drawLoop);
 
   // Test/preview hook, enabled with ?debug=1. Not needed for normal use.
   if (new URLSearchParams(location.search).has("debug")) {
-    window.__ecgDebug = { pushSample, clearWave, state, updateStats };
+    window.__ecgDebug = {
+      pushSample, clearWave, state, updateStats,
+      handleLine, routeOk, send,
+      applyPreset, seqToWire: (slots) => wireFromSlots(Array.isArray(slots) ? slots : state.seq),
+      parseSeqSlots, parseSeqReply, parseGet, parseInfo,
+      effectiveCi, isClipping, pushAllParams, readDeviceState, writeSeqOnly, writeSeqAndPlay,
+      updateSeqUI, sendSeqCommand,
+      setSeq: (slots) => {
+        const p = typeof slots === "string" ? parseSeqSlots(slots) : parseSeqSlots(wireFromSlots(slots));
+        if (!p) return false;
+        state.seq = p;
+        updateSeqUI(true);
+        return true;
+      },
+      PARAMS, PRESETS,
+    };
   }
 })();
 </script>
