@@ -653,7 +653,7 @@ def main(argv=None):
             if any(byte >= 0x80 for byte in raw):
                 print("MISMATCH: %s contains non-ASCII bytes" % rel)
                 ok = False
-            elif raw != expected:
+            elif raw.replace(b"\r\n", b"\n") != expected.replace(b"\r\n", b"\n"):
                 print("MISMATCH: %s is out of date" % rel)
                 ok = False
         if not ok:
