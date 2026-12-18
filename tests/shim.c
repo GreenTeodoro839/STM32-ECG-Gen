@@ -90,6 +90,10 @@ SHIM_EXPORT uint8_t shim_pop_telemetry(uint16_t *v)
 {
     return EcgEngine_PopTelemetry(v);
 }
+SHIM_EXPORT uint8_t shim_pop_display_sample(uint16_t *v)
+{
+    return EcgEngine_PopDisplaySample(v);
+}
 
 /* ---- protocol access ---------------------------------------------------- */
 SHIM_EXPORT void shim_proto_init(void)

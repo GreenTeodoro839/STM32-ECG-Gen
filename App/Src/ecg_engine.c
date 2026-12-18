@@ -36,6 +36,8 @@
 #define VOICE_COUNT        8u       /* 4 overlap at HR 200 + switch tails */
 #define TEL_RING_SIZE      512u
 #define TEL_RING_MASK      (TEL_RING_SIZE - 1u)
+#define DISP_RING_SIZE     128u     /* LCD display tap: 320 ms at 400 Sa/s */
+#define DISP_RING_MASK     (DISP_RING_SIZE - 1u)
 #define VOICE_FADE_SAMPLES 64.0f    /* baseline blend fade in/out, 32 ms  */
 #define BASE_BLEND_ALPHA   0.03f    /* one-pole smoothing of the baseline */
 #define AMP_SLEW_ALPHA     0.002f   /* one-pole smoothing of amp/bias/hum */
@@ -193,6 +195,11 @@ static volatile uint16_t s_tel_buf[TEL_RING_SIZE];
 static volatile uint16_t s_tel_head;
 static volatile uint16_t s_tel_tail;
 static uint16_t s_tel_decim;
+
+/* Display tap: fed unconditionally at the telemetry decimation rate. */
+static volatile uint16_t s_disp_buf[DISP_RING_SIZE];
+static volatile uint16_t s_disp_head;
+static volatile uint16_t s_disp_tail;
 
 static float clampf(float v, float lo, float hi)
 {
@@ -443,6 +450,18 @@ static void telemetry_push(uint16_t v)
     }
 }
 
+/* LCD tap push: same single-producer/single-consumer scheme, drop-newest
+ * when full (the head only advances when there is room). */
+static void display_push(uint16_t v)
+{
+    uint16_t next = (uint16_t)((s_disp_head + 1u) & DISP_RING_MASK);
+    if (next != s_disp_tail) {
+        s_disp_buf[s_disp_head] = v;
+        __DMB();
+        s_disp_head = next;
+    }
+}
+
 static void engine_fill(uint16_t *dst, uint32_t n)
 {
     uint8_t run = s_run;
@@ -622,11 +641,12 @@ static void engine_fill(uint16_t *dst, uint32_t n)
         if (dac > 4095) dac = 4095;
         dst[i] = (uint16_t)dac;
 
-        if (s_stream) {
-            if (++s_tel_decim >= TEL_DECIM) {
-                s_tel_decim = 0u;
-                telemetry_push((uint16_t)dac);
-            }
+        /* The 400 Sa/s decimation runs always: the USB telemetry ring is
+         * fed only while streaming, the LCD tap unconditionally. */
+        if (++s_tel_decim >= TEL_DECIM) {
+            s_tel_decim = 0u;
+            if (s_stream) telemetry_push((uint16_t)dac);
+            display_push((uint16_t)dac);
         }
     }
 }
@@ -653,10 +673,10 @@ void EcgEngine_Init(void)
         s_dac_buf[i] = ECG_DAC_MID;
     }
     /* Settings back to power-on defaults. */
-    s_amp_vpp = 3.0f;
+    s_amp_vpp = ECG_AMP_DEFAULT_VPP;
     s_bias_v = ECG_BIAS_DEFAULT_V;
     s_hum_vpp = 0.0f;
-    s_hr_bpm = 75.0f;
+    s_hr_bpm = ECG_HR_DEFAULT_BPM;
     s_ci_ms = ECG_CI_DEFAULT_MS;
     s_rhythm = ECG_RHYTHM_NORMAL;
     s_run = 1u;
@@ -677,6 +697,8 @@ void EcgEngine_Init(void)
     s_tel_head = 0u;
     s_tel_tail = 0u;
     s_tel_decim = 0u;
+    s_disp_head = 0u;
+    s_disp_tail = 0u;
 }
 
 void EcgEngine_Start(void)
@@ -791,5 +813,14 @@ uint8_t EcgEngine_PopTelemetry(uint16_t *value)
     if (tail == s_tel_head) return 0u;
     *value = s_tel_buf[tail];
     s_tel_tail = (uint16_t)((tail + 1u) & TEL_RING_MASK);
+    return 1u;
+}
+
+uint8_t EcgEngine_PopDisplaySample(uint16_t *value)
+{
+    uint16_t tail = s_disp_tail;
+    if (tail == s_disp_head) return 0u;
+    *value = s_disp_buf[tail];
+    s_disp_tail = (uint16_t)((tail + 1u) & DISP_RING_MASK);
     return 1u;
 }

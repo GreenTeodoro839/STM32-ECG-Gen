@@ -102,6 +102,8 @@ class Host:
         L.shim_rhythm_key.restype = ctypes.c_char_p
         L.shim_pop_telemetry.argtypes = [p16]
         L.shim_pop_telemetry.restype = u8
+        L.shim_pop_display_sample.argtypes = [p16]
+        L.shim_pop_display_sample.restype = u8
         L.shim_proto_init.argtypes = []
         L.shim_proto_rx.argtypes = [p8, ctypes.c_uint32]
         L.shim_proto_pump.argtypes = []
@@ -169,6 +171,17 @@ class Host:
             fill(sub.ctypes.data_as(ctypes.POINTER(ctypes.c_uint16)), int(m))
             pos += m
         return buf
+
+    def drain_display(self, limit: int = 4096):
+        """Pop every sample currently in the LCD display-tap ring."""
+        out = []
+        v = ctypes.c_uint16(0)
+        pop = self.lib.shim_pop_display_sample
+        for _ in range(limit):
+            if not pop(ctypes.byref(v)):
+                break
+            out.append(int(v.value))
+        return out
 
     # ---- protocol -----------------------------------------------------
     def proto_init(self) -> None:

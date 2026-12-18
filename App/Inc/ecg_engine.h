@@ -63,8 +63,10 @@ extern "C" {
 #define ECG_BIAS_DEFAULT_V   ECG_DAC_MID_V
 #define ECG_AMP_MIN_VPP      0.1f
 #define ECG_AMP_MAX_VPP      3.3f    /* maximum symmetric swing (Vpp)     */
+#define ECG_AMP_DEFAULT_VPP  3.0f    /* power-on default                  */
 #define ECG_HR_MIN_BPM       30.0f
 #define ECG_HR_MAX_BPM       200.0f
+#define ECG_HR_DEFAULT_BPM   75.0f   /* power-on default                  */
 #define ECG_HUM_MIN_VPP      0.0f    /* 50 Hz interference off            */
 #define ECG_HUM_MAX_VPP      3.3f
 #define ECG_HUM_FREQ_HZ      50.0f
@@ -138,8 +140,20 @@ uint8_t EcgEngine_IsStreaming(void);
 const char *EcgEngine_RhythmKey(ecg_rhythm_t r);
 int EcgEngine_RhythmFromKey(const char *key);   /* returns -1 if unknown */
 
-/* Pop one telemetry sample (0..4095).  Returns 0 when the ring is empty. */
+/* Pop one telemetry sample (0..4095).  Returns 0 when the ring is empty.
+ * The ring is only fed while streaming is enabled (EcgEngine_SetStreaming). */
 uint8_t EcgEngine_PopTelemetry(uint16_t *value);
+
+/* Display tap: a second, independent ring of 12-bit DAC samples at the same
+ * 400 Sa/s decimation (every 5th output sample; the decimation counter is
+ * shared with the telemetry tap).  It is fed unconditionally, whatever the
+ * streaming setting, so the on-board LCD waveform works with USB telemetry
+ * off.  Capacity 128 samples (320 ms); when the ring is full the newest
+ * sample is dropped (the ISR only sets a flag, the cost per output sample
+ * is one increment and a compare).  Pop one sample like PopTelemetry:
+ * returns 1 and writes *value (0..4095), or 0 when the ring is empty.
+ * There is a single consumer (EcgUi_Task in the main loop). */
+uint8_t EcgEngine_PopDisplaySample(uint16_t *value);
 
 #ifdef __cplusplus
 }
